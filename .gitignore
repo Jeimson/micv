@@ -1,0 +1,8 @@
+node_modules
+dist
+.vite
+coverage
+*.local
+data/tasks.json.tmp
+data/.*.tmp
+data/*.tmp

@@ -1,0 +1,31 @@
+{
+  "tasks": [
+    {
+      "id": "seed-cv-fullstack",
+      "title": "Actualizar CV para puesto Full Stack",
+      "notes": "Añadir los últimos proyectos con React, Node.js y SQL, y destacar logros medibles.",
+      "priority": "alta",
+      "completed": true,
+      "createdAt": "2026-12-01T09:00:00.000Z",
+      "updatedAt": "2026-12-02T10:30:00.000Z"
+    },
+    {
+      "id": "seed-entrevista-tecnica",
+      "title": "Preparar respuestas de entrevista técnica",
+      "notes": "Repasar fundamentos de JavaScript, asincronía, HTTP y diseño de APIs REST.",
+      "priority": "alta",
+      "completed": false,
+      "createdAt": "2026-12-03T09:00:00.000Z",
+      "updatedAt": "2026-12-03T09:00:00.000Z"
+    },
+    {
+      "id": "seed-postulacion-fullstack",
+      "title": "Enviar postulación a puesto Desarrollador Full Stack",
+      "notes": "Adjuntar CV actualizado y carta de presentación; registrar la fecha límite.",
+      "priority": "media",
+      "completed": false,
+      "createdAt": "2026-12-05T09:00:00.000Z",
+      "updatedAt": "2026-12-05T09:00:00.000Z"
+    }
+  ]
+}
