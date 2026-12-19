@@ -14,7 +14,7 @@ export function SectionHeading({ number, eyebrow, title, lead, titleId, classNam
   return (
     <div className={cn("max-w-3xl", className)}>
       <p className="flex items-center gap-3 font-mono text-[11px] font-medium uppercase tracking-[0.24em] text-accent">
-        {number && <span className="tabular-nums text-accent/80">{number}</span>}
+        {number && <span className="tabular-nums text-accent">{number}</span>}
         <span aria-hidden="true" className="h-px w-8 bg-gradient-to-r from-accent to-transparent" />
         <span>{eyebrow}</span>
       </p>

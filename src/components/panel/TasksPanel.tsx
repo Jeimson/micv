@@ -161,13 +161,13 @@ export function TasksPanel() {
           <a
             href={CV_HASH}
             className="flex min-w-0 items-center gap-2.5 rounded-xl"
-            aria-label="Panel de postulaciones — Jeimson Lanz Almedo"
+            aria-label="Panel de postulaciones Jeimson Lanz Almedo — volver al CV"
           >
             <Logo />
             <span className="hidden min-w-0 flex-col leading-none sm:flex">
               <span className="truncate font-display text-sm font-semibold tracking-tight text-fg">
                 Panel de postulaciones
-              </span>
+              </span>{" "}
               <span className="mt-1 font-mono text-[10px] uppercase tracking-[0.18em] text-subtle">
                 Jeimson Lanz Almedo
               </span>

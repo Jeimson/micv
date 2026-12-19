@@ -53,7 +53,7 @@ export function ProjectsSection() {
                 />
 
                 <div className="flex items-center justify-between gap-3">
-                  <span className="font-mono text-xs font-medium text-accent/80">
+                  <span className="font-mono text-xs font-medium text-accent">
                     {String(index + 1).padStart(2, "0")}
                   </span>
                   <ul className="flex flex-wrap justify-end gap-1.5" aria-label="Etiquetas de impacto">

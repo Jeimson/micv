@@ -1,8 +1,9 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { ChevronRight, ClipboardList, Menu, X } from "lucide-react";
+import { ChevronRight, ClipboardList, Menu, Moon, Sun, X } from "lucide-react";
 import { navItems } from "../../data/cv";
 import { useScrollProgress } from "../../hooks/useScrollProgress";
 import { useScrollSpy } from "../../hooks/useScrollSpy";
+import { useTheme } from "../../hooks/useTheme";
 import { PANEL_HASH } from "../../lib/route";
 import { cn } from "../../lib/utils";
 import { buttonClasses } from "../ui/Button";
@@ -17,6 +18,9 @@ export function Navbar() {
   const toggleRef = useRef<HTMLButtonElement>(null);
   const active = useScrollSpy(SECTION_IDS);
   const progress = useScrollProgress();
+  const { theme, toggleTheme } = useTheme();
+  const themeActionLabel =
+    theme === "dark" ? "Activar tema claro" : "Activar tema oscuro";
 
   useEffect(() => {
     const onScroll = () => setScrolled(window.scrollY > 12);
@@ -70,13 +74,13 @@ export function Navbar() {
             href="#inicio"
             onClick={close}
             className="flex shrink-0 items-center gap-2.5 rounded-xl"
-            aria-label="Jeimson Lanz — Full Stack Dev, ir al inicio"
+            aria-label="Jeimson Lanz Full Stack Dev — ir al inicio"
           >
             <Logo />
             <span className="hidden flex-col leading-none sm:flex">
               <span className="font-display text-sm font-semibold tracking-tight text-fg">
                 Jeimson Lanz
-              </span>
+              </span>{" "}
               <span className="mt-1 font-mono text-[10px] uppercase tracking-[0.18em] text-subtle">
                 Full Stack Dev
               </span>
@@ -106,6 +110,19 @@ export function Navbar() {
           </ul>
 
           <div className="flex shrink-0 items-center gap-2">
+            <button
+              type="button"
+              onClick={toggleTheme}
+              aria-label={themeActionLabel}
+              title={themeActionLabel}
+              className="inline-flex size-11 shrink-0 items-center justify-center rounded-xl border border-line bg-panel-2/50 text-muted transition-colors hover:border-accent/45 hover:bg-panel-2 hover:text-accent"
+            >
+              {theme === "dark" ? (
+                <Sun className="size-[18px]" aria-hidden="true" />
+              ) : (
+                <Moon className="size-[18px]" aria-hidden="true" />
+              )}
+            </button>
             <a
               href={PANEL_HASH}
               className="hidden min-h-10 items-center gap-1.5 rounded-lg px-2.5 text-[13px] font-medium text-muted transition-colors hover:bg-panel-2/70 hover:text-fg lg:inline-flex"

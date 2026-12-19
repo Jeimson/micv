@@ -117,7 +117,7 @@ export function TaskItem({ task, pending, onToggle, onUpdate, onDelete }: TaskIt
                   ? `Marcar como pendiente: ${task.title}`
                   : `Completar tarea: ${task.title}`
               }
-              className="size-5 cursor-pointer rounded accent-[#2dd4bf] disabled:cursor-not-allowed"
+              className="size-5 cursor-pointer rounded accent-accent disabled:cursor-not-allowed"
             />
           </label>
 

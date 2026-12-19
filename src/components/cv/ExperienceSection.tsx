@@ -35,7 +35,7 @@ export function ExperienceSection() {
             <li key={experience.id} className="relative pl-9 sm:pl-12">
               <span
                 aria-hidden="true"
-                className="absolute top-2 left-0 flex size-6 items-center justify-center rounded-full border border-accent/40 bg-bg"
+                className="timeline-node absolute top-2 left-0 flex size-6 items-center justify-center rounded-full border border-accent/40 bg-bg"
               >
                 <span
                   className={cn(
@@ -46,14 +46,14 @@ export function ExperienceSection() {
               </span>
 
               <Reveal>
-                <article className="group rounded-2xl border border-line bg-panel/70 p-5 transition-colors duration-300 hover:border-accent/30 sm:p-7">
+                <article className="experience-card group rounded-2xl border border-line bg-panel/70 p-5 hover:-translate-y-0.5 hover:border-accent/35 hover:bg-panel sm:p-7">
                   <header className="flex flex-col gap-4">
                     <div className="flex flex-col gap-4 md:flex-row md:items-start md:justify-between md:gap-6">
                       <div className="min-w-0">
                         <p className="font-mono text-[11px] font-medium uppercase tracking-[0.2em] text-accent">
                           {experience.role}
                         </p>
-                        <h3 className="mt-2 font-display text-xl font-semibold leading-snug tracking-tight text-fg sm:text-2xl">
+                        <h3 className="mt-2 font-display text-xl font-semibold leading-snug tracking-tight text-fg uppercase sm:text-2xl">
                           {experience.companyUrl ? (
                             <a
                               href={experience.companyUrl}

@@ -5,11 +5,11 @@ import { profile } from "../../data/cv";
 export function TerminalCard({ className = "" }: { className?: string }) {
   return (
     <figure
-      className={`overflow-hidden rounded-2xl border border-line-strong bg-[#070b13] shadow-[0_30px_80px_-30px_rgba(0,0,0,0.9),0_0_0_1px_rgba(45,212,191,0.05)] ${className}`}
+      className={`terminal-card overflow-hidden rounded-2xl border border-line-strong ${className}`}
     >
       <figcaption className="flex items-center justify-between gap-3 border-b border-line bg-panel/80 px-4 py-2.5">
         <span className="flex items-center gap-1.5" aria-hidden="true">
-          <span className="size-2.5 rounded-full bg-rose-400/80" />
+          <span className="size-2.5 rounded-full bg-danger/80" />
           <span className="size-2.5 rounded-full bg-warm/80" />
           <span className="size-2.5 rounded-full bg-accent/80" />
         </span>
@@ -17,7 +17,7 @@ export function TerminalCard({ className = "" }: { className?: string }) {
           <Terminal className="size-3.5" aria-hidden="true" />
           perfil.json
         </span>
-        <span className="font-mono text-[10px] uppercase tracking-[0.18em] text-accent/80">
+        <span className="font-mono text-[10px] uppercase tracking-[0.18em] text-accent">
           JSON
         </span>
       </figcaption>

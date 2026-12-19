@@ -92,8 +92,8 @@ export function Hero() {
               aria-hidden="true"
               className="pointer-events-none absolute -top-4 right-0 -z-10 size-72 rounded-full bg-accent/20 blur-3xl"
             />
-            <div className="relative ml-auto w-[66%] max-w-[265px] sm:w-[60%] sm:max-w-[290px]">
-              <div className="rounded-full bg-gradient-to-br from-accent via-accent-2/70 to-accent/10 p-[2px] shadow-[0_0_70px_-16px_rgba(45,212,191,0.6)]">
+            <div className="relative mx-auto w-[66%] max-w-[265px] sm:w-[60%] sm:max-w-[290px]">
+              <div className="hero-photo-ring rounded-full bg-gradient-to-br from-accent via-accent-2/70 to-accent/10 p-[2px]">
                 <div className="rounded-full bg-bg p-1.5">
                   <img
                     src="/jeimson.png"
@@ -106,12 +106,12 @@ export function Hero() {
                   />
                 </div>
               </div>
-              <p className="absolute -top-1 left-0 z-10 inline-flex -translate-x-2 items-center gap-1.5 rounded-full border border-line-strong bg-bg/90 px-3 py-1.5 font-mono text-[10px] uppercase tracking-[0.14em] text-accent shadow-lg backdrop-blur sm:-translate-x-6">
-                <span className="size-1.5 rounded-full bg-accent" aria-hidden="true" />
+              <p className="absolute -top-2.5 left-1/2 z-10 inline-flex max-w-[calc(100%+1.5rem)] -translate-x-1/2 items-center gap-1.5 whitespace-nowrap rounded-full border border-line-strong bg-bg/90 px-3 py-1.5 font-mono text-[9px] uppercase tracking-[0.12em] text-accent shadow-lg backdrop-blur sm:-top-3 sm:text-[10px] sm:tracking-[0.14em]">
+                <span className="size-1.5 shrink-0 rounded-full bg-accent" aria-hidden="true" />
                 {metrics[0].value} de experiencia
               </p>
             </div>
-            <TerminalCard className="relative z-10 -mt-7 w-full sm:-mt-10 sm:w-[94%] lg:-mt-12" />
+            <TerminalCard className="terminal-drift relative z-10 -mt-7 mx-auto w-full sm:-mt-10 sm:w-[94%] lg:-mt-12" />
           </div>
         </div>
 

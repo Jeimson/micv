@@ -5,6 +5,21 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <meta name="color-scheme" content="dark" />
     <meta name="theme-color" content="#06090f" />
+    <script>
+      // Aplica el tema antes de pintar para evitar un destello de tema incorrecto.
+      (function () {
+        var saved = null;
+        try { saved = localStorage.getItem("micv-theme"); } catch (e) {}
+        var theme = saved === "light" || saved === "dark"
+          ? saved
+          : (window.matchMedia && window.matchMedia("(prefers-color-scheme: light)").matches ? "light" : "dark");
+        document.documentElement.setAttribute("data-theme", theme);
+        var scheme = document.querySelector('meta[name="color-scheme"]');
+        if (scheme) scheme.setAttribute("content", theme);
+        var themeMeta = document.querySelector('meta[name="theme-color"]');
+        if (themeMeta) themeMeta.setAttribute("content", theme === "light" ? "#f8fafc" : "#06090f");
+      })();
+    </script>
     <title>Jeimson Lanz Almedo — Desarrollador Full Stack</title>
     <meta
       name="description"

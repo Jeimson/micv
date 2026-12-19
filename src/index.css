@@ -23,6 +23,29 @@
   --color-warm: #fbbf24;
   --color-danger: #fb7185;
   --color-ink: #04131b;
+  --color-glow: rgba(45, 212, 191, 0.5);
+}
+
+/* ------------------------------------------------------------------ */
+/* Tema claro: mismos tokens semánticos, paleta luminosa              */
+/* ------------------------------------------------------------------ */
+
+:root[data-theme="light"] {
+  color-scheme: light;
+  --color-bg: #f8fafc;
+  --color-panel: #ffffff;
+  --color-panel-2: #eef2f7;
+  --color-fg: #0f172a;
+  --color-muted: #475569;
+  --color-subtle: #5b6b82;
+  --color-line: rgba(15, 23, 42, 0.12);
+  --color-line-strong: rgba(15, 23, 42, 0.22);
+  --color-accent: #0f766e;
+  --color-accent-2: #0369a1;
+  --color-warm: #92400e;
+  --color-danger: #be123c;
+  --color-ink: #ffffff;
+  --color-glow: rgba(13, 148, 136, 0.38);
 }
 
 /* ------------------------------------------------------------------ */
@@ -53,6 +76,21 @@
     color: #f8fafc;
   }
 
+  :root[data-theme="light"] ::selection {
+    background: rgba(13, 148, 136, 0.22);
+    color: #0f172a;
+  }
+
+  @media (prefers-reduced-motion: no-preference) {
+    html,
+    body {
+      transition:
+        background-color 200ms ease,
+        color 200ms ease,
+        border-color 200ms ease;
+    }
+  }
+
   :where(a, button, input, textarea, select, summary, [tabindex]):focus-visible {
     outline: 2px solid var(--color-accent);
     outline-offset: 2px;
@@ -81,8 +119,8 @@
   .field {
     width: 100%;
     border-radius: 0.75rem;
-    border: 1px solid rgba(148, 163, 184, 0.3);
-    background-color: rgba(6, 9, 15, 0.7);
+    border: 1px solid var(--color-line-strong);
+    background-color: color-mix(in srgb, var(--color-bg) 72%, transparent);
     padding: 0.65rem 0.9rem;
     font-size: 0.9375rem;
     line-height: 1.5;
@@ -95,19 +133,20 @@
 
   .field::placeholder {
     color: var(--color-subtle);
+    opacity: 1;
   }
 
   .field:hover {
-    border-color: rgba(45, 212, 191, 0.4);
+    border-color: color-mix(in srgb, var(--color-accent) 45%, var(--color-line-strong));
   }
 
   .field:focus {
-    border-color: rgba(45, 212, 191, 0.75);
-    background-color: #070b13;
+    border-color: color-mix(in srgb, var(--color-accent) 80%, transparent);
+    background-color: var(--color-panel);
   }
 
   .field[aria-invalid="true"] {
-    border-color: rgba(251, 113, 133, 0.7);
+    border-color: color-mix(in srgb, var(--color-danger) 75%, transparent);
   }
 
   .field:disabled {
@@ -122,6 +161,10 @@
     background-position: right 0.75rem center;
     padding-right: 2.25rem;
   }
+
+  :root[data-theme="light"] select.field {
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='%23475569' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
+  }
 }
 
 /* ------------------------------------------------------------------ */
@@ -135,7 +178,11 @@
   overflow: hidden;
   pointer-events: none;
   background:
-    radial-gradient(ellipse 90% 55% at 50% -10%, rgba(56, 189, 248, 0.09), transparent 60%),
+    radial-gradient(
+      ellipse 90% 55% at 50% -10%,
+      color-mix(in srgb, var(--color-accent-2) 11%, transparent),
+      transparent 60%
+    ),
     var(--color-bg);
 }
 
@@ -144,8 +191,16 @@
   position: absolute;
   inset: 0;
   background-image:
-    linear-gradient(to right, rgba(148, 163, 184, 0.06) 1px, transparent 1px),
-    linear-gradient(to bottom, rgba(148, 163, 184, 0.06) 1px, transparent 1px);
+    linear-gradient(
+      to right,
+      color-mix(in srgb, var(--color-line-strong) 32%, transparent) 1px,
+      transparent 1px
+    ),
+    linear-gradient(
+      to bottom,
+      color-mix(in srgb, var(--color-line-strong) 32%, transparent) 1px,
+      transparent 1px
+    );
   background-size: 64px 64px;
   -webkit-mask-image: radial-gradient(ellipse 85% 60% at 50% 0%, #000 25%, transparent 78%);
   mask-image: radial-gradient(ellipse 85% 60% at 50% 0%, #000 25%, transparent 78%);
@@ -155,7 +210,12 @@
   content: "";
   position: absolute;
   inset: 0;
-  background: linear-gradient(to bottom, transparent 0%, rgba(6, 9, 15, 0.5) 55%, var(--color-bg) 100%);
+  background: linear-gradient(
+    to bottom,
+    transparent 0%,
+    color-mix(in srgb, var(--color-bg) 55%, transparent) 55%,
+    var(--color-bg) 100%
+  );
 }
 
 .aurora {
@@ -190,6 +250,84 @@
   left: 28%;
   background: radial-gradient(circle, rgba(45, 212, 191, 0.1), transparent 65%);
   animation: aurora-drift-a 32s ease-in-out infinite alternate-reverse;
+}
+
+/* En claro las auroras se atenúan para mantener el fondo limpio y legible. */
+:root[data-theme="light"] .aurora {
+  opacity: 0.5;
+}
+
+/* ------------------------------------------------------------------ */
+/* Superficies y microanimaciones temáticas                            */
+/* ------------------------------------------------------------------ */
+
+/* Tarjeta de experiencia: halo teal sutil y elevación en hover. */
+.experience-card {
+  box-shadow: 0 0 30px -14px var(--color-glow);
+  transition:
+    border-color 300ms ease,
+    box-shadow 300ms ease,
+    background-color 300ms ease,
+    transform 300ms ease,
+    translate 300ms ease;
+}
+
+.experience-card:hover {
+  box-shadow: 0 0 44px -12px var(--color-glow);
+}
+
+/* Anillo de la foto del hero: reutiliza el mismo token de glow. */
+.hero-photo-ring {
+  box-shadow: 0 0 70px -16px var(--color-glow);
+}
+
+/* Terminal: superficie y sombra adaptadas a claro/oscuro. */
+.terminal-card {
+  background-color: color-mix(in srgb, var(--color-bg) 65%, var(--color-panel));
+  box-shadow:
+    0 30px 80px -30px rgba(0, 0, 0, 0.9),
+    0 0 0 1px color-mix(in srgb, var(--color-accent) 6%, transparent);
+}
+
+:root[data-theme="light"] .terminal-card {
+  box-shadow:
+    0 26px 64px -32px rgba(15, 23, 42, 0.28),
+    0 0 0 1px color-mix(in srgb, var(--color-accent) 12%, transparent);
+}
+
+/* Deriva horizontal muy leve de la terminal (máx. ±6px). */
+.terminal-drift {
+  animation: terminal-drift 10s ease-in-out infinite;
+  will-change: transform;
+}
+
+@keyframes terminal-drift {
+  0%,
+  100% {
+    transform: translateX(-6px);
+  }
+  50% {
+    transform: translateX(6px);
+  }
+}
+
+/* Nodo exterior de la línea de tiempo: pulso teal suave. */
+.timeline-node {
+  animation: timeline-node-pulse 3.6s ease-in-out infinite;
+}
+
+@keyframes timeline-node-pulse {
+  0%,
+  100% {
+    box-shadow:
+      0 0 0 0 transparent,
+      0 0 0 0 transparent;
+  }
+  50% {
+    box-shadow:
+      0 0 0 5px color-mix(in srgb, var(--color-accent) 16%, transparent),
+      0 0 16px 2px color-mix(in srgb, var(--color-accent) 42%, transparent);
+  }
 }
 
 @keyframes aurora-drift-a {
@@ -284,6 +422,16 @@
     animation: none;
     opacity: 1;
   }
+
+  .terminal-drift,
+  .timeline-node,
+  .aurora-1,
+  .aurora-2,
+  .aurora-3 {
+    animation: none !important;
+    transform: none !important;
+    will-change: auto;
+  }
 }
 
 /* ------------------------------------------------------------------ */
@@ -296,7 +444,9 @@
     margin: 12mm 11mm;
   }
 
-  :root {
+  :root,
+  :root[data-theme] {
+    color-scheme: light;
     --color-bg: #ffffff;
     --color-panel: #ffffff;
     --color-panel-2: #f1f5f9;
@@ -310,6 +460,7 @@
     --color-warm: #b45309;
     --color-danger: #be123c;
     --color-ink: #ffffff;
+    --color-glow: transparent;
   }
 
   html {
