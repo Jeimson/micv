@@ -4,6 +4,7 @@ import {
   deleteTask as apiDeleteTask,
   getErrorMessage,
   listTasks,
+  TasksApiError,
   updateTask as apiUpdateTask,
   type Task,
   type TaskCreateInput,
@@ -21,6 +22,11 @@ export function sortTasks(tasks: Task[]): Task[] {
     if (!Number.isNaN(timeA) && !Number.isNaN(timeB) && timeA !== timeB) return timeB - timeA;
     return a.id.localeCompare(b.id);
   });
+}
+
+export interface UseTasksOptions {
+  /** Se invoca cuando `/api/tasks` responde 401 (sesión caducada o no válida). */
+  onUnauthorized?: () => void;
 }
 
 export interface UseTasksResult {
@@ -43,8 +49,10 @@ export interface UseTasksResult {
  * - Carga inicial con estados de carga/error y reintento.
  * - Crear: espera la respuesta del servidor (el formulario muestra errores de validación).
  * - Completar / editar / eliminar: actualización optimista con reversión si el servidor falla.
+ * - Un 401 avisa vía `onUnauthorized` para que la app refresque la sesión y vuelva al login.
  */
-export function useTasks(): UseTasksResult {
+export function useTasks(options: UseTasksOptions = {}): UseTasksResult {
+  const { onUnauthorized } = options;
   const [tasks, setTasks] = useState<Task[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -55,6 +63,20 @@ export function useTasks(): UseTasksResult {
   const tasksRef = useRef<Task[]>([]);
   const requestIdRef = useRef(0);
   const mountedRef = useRef(true);
+  const onUnauthorizedRef = useRef(onUnauthorized);
+
+  useEffect(() => {
+    onUnauthorizedRef.current = onUnauthorized;
+  }, [onUnauthorized]);
+
+  /** Si el error es un 401 de la API, avisa a la app y devuelve `true`. */
+  const notifyUnauthorized = useCallback((err: unknown): boolean => {
+    if (err instanceof TasksApiError && err.status === 401) {
+      onUnauthorizedRef.current?.();
+      return true;
+    }
+    return false;
+  }, []);
 
   /** Aplica un cambio al estado y mantiene el ref sincronizado para lecturas inmediatas. */
   const commitTasks = useCallback((updater: (prev: Task[]) => Task[]) => {
@@ -94,11 +116,12 @@ export function useTasks(): UseTasksResult {
       setTasks(sorted);
     } catch (err) {
       if (!mountedRef.current || requestId !== requestIdRef.current) return;
+      notifyUnauthorized(err);
       setError(getErrorMessage(err));
     } finally {
       if (mountedRef.current && requestId === requestIdRef.current) setLoading(false);
     }
-  }, []);
+  }, [notifyUnauthorized]);
 
   useEffect(() => {
     void reload();
@@ -112,11 +135,14 @@ export function useTasks(): UseTasksResult {
         commitTasks((prev) => sortTasks([created, ...prev.filter((task) => task.id !== created.id)]));
         if (mountedRef.current) setActionError(null);
         return created;
+      } catch (err) {
+        notifyUnauthorized(err);
+        throw err;
       } finally {
         if (mountedRef.current) setCreating(false);
       }
     },
-    [commitTasks],
+    [commitTasks, notifyUnauthorized],
   );
 
   const updateTask = useCallback(
@@ -138,12 +164,13 @@ export function useTasks(): UseTasksResult {
         return updated;
       } catch (err) {
         commitTasks((prev) => prev.map((task) => (task.id === id ? snapshot : task)));
+        notifyUnauthorized(err);
         throw err;
       } finally {
         markPending(id, false);
       }
     },
-    [commitTasks, markPending],
+    [commitTasks, markPending, notifyUnauthorized],
   );
 
   const toggleTask = useCallback(
@@ -166,7 +193,7 @@ export function useTasks(): UseTasksResult {
         return true;
       } catch (err) {
         commitTasks((prev) => prev.map((task) => (task.id === id ? current : task)));
-        if (mountedRef.current) {
+        if (!notifyUnauthorized(err) && mountedRef.current) {
           setActionError(
             `No se pudo ${nextCompleted ? "completar" : "reabrir"} la tarea «${current.title}». ${getErrorMessage(err)}`,
           );
@@ -176,7 +203,7 @@ export function useTasks(): UseTasksResult {
         markPending(id, false);
       }
     },
-    [commitTasks, markPending],
+    [commitTasks, markPending, notifyUnauthorized],
   );
 
   const deleteTask = useCallback(
@@ -194,14 +221,14 @@ export function useTasks(): UseTasksResult {
         return true;
       } catch (err) {
         commitTasks((prev) => sortTasks([...prev.filter((task) => task.id !== id), current]));
-        if (mountedRef.current) {
+        if (!notifyUnauthorized(err) && mountedRef.current) {
           setActionError(`No se pudo eliminar la tarea «${current.title}». ${getErrorMessage(err)}`);
         }
         markPending(id, false);
         return false;
       }
     },
-    [commitTasks, markPending],
+    [commitTasks, markPending, notifyUnauthorized],
   );
 
   const clearActionError = useCallback(() => setActionError(null), []);

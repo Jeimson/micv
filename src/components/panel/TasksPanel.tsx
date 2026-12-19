@@ -1,18 +1,28 @@
 import { useMemo, useState } from "react";
 import {
   AlertTriangle,
-  ArrowLeft,
   Inbox,
   LoaderCircle,
+  LogOut,
   RefreshCw,
+  UserRound,
   X,
 } from "lucide-react";
 import { useTasks, type TaskFilter } from "../../hooks/useTasks";
-import { CV_HASH } from "../../lib/route";
+import {
+  getAuthErrorMessage,
+  getSessionDisplayName,
+  signOut,
+  type Session,
+} from "../../lib/authApi";
 import type { TaskCreateInput } from "../../lib/tasksApi";
 import { cn } from "../../lib/utils";
+import { InterviewSection } from "../cv/InterviewSection";
 import { buttonClasses } from "../ui/Button";
-import { Logo } from "../ui/Logo";
+import { Reveal } from "../ui/Reveal";
+import { SectionHeading } from "../ui/SectionHeading";
+import { AtsMatchSection } from "./AtsMatchSection";
+import { PanelShell } from "./PanelShell";
 import { TaskForm } from "./TaskForm";
 import { TaskItem } from "./TaskItem";
 
@@ -111,8 +121,20 @@ function EmptyState({
   );
 }
 
-/** Panel de postulaciones: gestor de tareas CRUD contra `/api/tasks`. */
-export function TasksPanel() {
+export interface TasksPanelProps {
+  session: Session;
+  /** Se invoca cuando `/api/tasks` devuelve 401: refresca la sesión y vuelve al login. */
+  onSessionExpired: () => void;
+  /** Reconsulta la sesión (se usa tras cerrar sesión). */
+  refreshSession: () => Promise<Session | null>;
+}
+
+/**
+ * Panel privado de postulaciones:
+ * 01 · Gestión de postulaciones (CRUD contra `/api/tasks`),
+ * 02 · Coincidencia ATS y 03 · Preparación de entrevistas.
+ */
+export function TasksPanel({ session, onSessionExpired, refreshSession }: TasksPanelProps) {
   const {
     tasks,
     loading,
@@ -126,10 +148,14 @@ export function TasksPanel() {
     toggleTask,
     deleteTask,
     clearActionError,
-  } = useTasks();
+  } = useTasks({ onUnauthorized: onSessionExpired });
 
   const [filter, setFilter] = useState<TaskFilter>("todas");
   const [notice, setNotice] = useState("");
+  const [signingOut, setSigningOut] = useState(false);
+  const [sessionError, setSessionError] = useState<string | null>(null);
+
+  const displayName = getSessionDisplayName(session);
 
   const counts = useMemo(() => {
     const pendientes = tasks.filter((task) => !task.completed).length;
@@ -154,225 +180,274 @@ export function TasksPanel() {
     return ok;
   }
 
-  return (
-    <div className="relative flex min-h-screen flex-col">
-      <header className="sticky top-0 z-40 border-b border-line bg-bg/85 backdrop-blur-xl">
-        <div className="mx-auto flex h-16 w-full max-w-[1080px] items-center justify-between gap-3 px-5 sm:px-8">
-          <a
-            href={CV_HASH}
-            className="flex min-w-0 items-center gap-2.5 rounded-xl"
-            aria-label="Panel de postulaciones Jeimson Lanz Almedo — volver al CV"
-          >
-            <Logo />
-            <span className="hidden min-w-0 flex-col leading-none sm:flex">
-              <span className="truncate font-display text-sm font-semibold tracking-tight text-fg">
-                Panel de postulaciones
-              </span>{" "}
-              <span className="mt-1 font-mono text-[10px] uppercase tracking-[0.18em] text-subtle">
-                Jeimson Lanz Almedo
-              </span>
-            </span>
-          </a>
-          <a
-            href={CV_HASH}
-            aria-label="Volver al CV"
-            className={buttonClasses({ variant: "secondary", size: "sm", className: "shrink-0" })}
-          >
-            <ArrowLeft className="size-4" aria-hidden="true" />
-            Volver al CV
-          </a>
-        </div>
-      </header>
+  async function handleSignOut() {
+    if (signingOut) return;
+    setSigningOut(true);
+    setSessionError(null);
+    try {
+      await signOut();
+      await refreshSession();
+    } catch (err) {
+      setSessionError(getAuthErrorMessage(err));
+    } finally {
+      setSigningOut(false);
+    }
+  }
 
-      <main
-        id="panel-main"
-        tabIndex={-1}
-        className="mx-auto w-full max-w-[1080px] flex-1 px-5 py-10 outline-none sm:px-8 sm:py-14"
+  const headerActions = (
+    <div className="flex min-w-0 items-center gap-1.5 sm:gap-2">
+      <span className="inline-flex min-w-0 items-center gap-1.5 rounded-xl border border-line bg-panel/60 px-2.5 py-1.5 text-xs text-muted">
+        <UserRound className="size-3.5 shrink-0 text-accent" aria-hidden="true" />
+        <span className="sr-only">Sesión iniciada como </span>
+        <span className="max-w-[5.5rem] truncate font-medium text-fg sm:max-w-[11rem]">
+          {displayName}
+        </span>
+      </span>
+      <button
+        type="button"
+        onClick={() => {
+          void handleSignOut();
+        }}
+        disabled={signingOut}
+        aria-label="Cerrar sesión"
+        className={buttonClasses({
+          variant: "ghost",
+          size: "sm",
+          className: "shrink-0 border border-line px-2.5 sm:px-3.5",
+        })}
       >
-        <div className="max-w-2xl">
-          <p className="font-mono text-[11px] font-medium uppercase tracking-[0.24em] text-accent">
-            Gestión de postulaciones
-          </p>
-          <h1 className="mt-3 font-display text-3xl font-semibold tracking-tight text-fg text-balance sm:text-4xl">
-            Panel de postulaciones
-          </h1>
-          <p className="mt-3 text-sm leading-relaxed text-muted sm:text-base">
-            Organiza tus tareas de búsqueda de empleo. Cada cambio se guarda en el servidor local
-            mediante{" "}
-            <code className="rounded-md bg-panel-2 px-1.5 py-0.5 font-mono text-[0.85em] text-accent">
-              /api/tasks
-            </code>
-            .
-          </p>
+        {signingOut ? (
+          <LoaderCircle className="size-4 animate-spin" aria-hidden="true" />
+        ) : (
+          <LogOut className="size-4" aria-hidden="true" />
+        )}
+        <span className="hidden sm:inline">Cerrar sesión</span>
+      </button>
+    </div>
+  );
+
+  return (
+    <PanelShell actions={headerActions}>
+      {sessionError && (
+        <div
+          role="alert"
+          className="mb-8 flex items-start gap-3 rounded-xl border border-danger/35 bg-danger/10 p-4 text-sm leading-relaxed text-fg"
+        >
+          <AlertTriangle className="mt-0.5 size-4 shrink-0 text-danger" aria-hidden="true" />
+          <p className="min-w-0 flex-1">{sessionError}</p>
+          <button
+            type="button"
+            onClick={() => setSessionError(null)}
+            aria-label="Cerrar aviso de sesión"
+            className="-m-1 rounded-lg p-1.5 text-muted transition-colors hover:text-fg"
+          >
+            <X className="size-4" aria-hidden="true" />
+          </button>
         </div>
+      )}
 
-        <div className="mt-8 grid items-start gap-6 lg:grid-cols-[minmax(0,360px)_minmax(0,1fr)] lg:gap-8">
-          <div className="lg:sticky lg:top-24">
-            <TaskForm onCreate={handleCreate} creating={creating} />
-            <p className="mt-3 hidden text-xs leading-relaxed text-subtle lg:block">
-              Consejo: usa las notas para registrar el enlace de la vacante o el siguiente paso.
-            </p>
-          </div>
+      <div className="max-w-3xl">
+        <p className="font-mono text-[11px] font-medium uppercase tracking-[0.24em] text-accent">
+          Panel privado
+        </p>
+        <h1 className="mt-3 font-display text-3xl font-semibold tracking-tight text-fg text-balance sm:text-4xl">
+          Panel de postulaciones
+        </h1>
+        <p className="mt-3 text-sm leading-relaxed text-muted sm:text-base">
+          Gestiona tus postulaciones, revisa tu coincidencia ATS y prepara tus entrevistas. Las
+          tareas se guardan en el servidor local mediante{" "}
+          <code className="rounded-md bg-panel-2 px-1.5 py-0.5 font-mono text-[0.85em] text-accent">
+            /api/tasks
+          </code>
+          .
+        </p>
+      </div>
 
-          <section aria-labelledby="tasks-list-title" className="min-w-0">
-            <div className="flex flex-wrap items-start justify-between gap-3">
-              <div>
-                <h2
-                  id="tasks-list-title"
-                  className="font-display text-xl font-semibold tracking-tight text-fg sm:text-2xl"
-                >
-                  Tus tareas
-                </h2>
-                <p className="mt-1 text-sm text-muted" aria-live="polite">
-                  {counts.pendientes} pendientes · {counts.completadas} completadas ·{" "}
-                  {counts.todas} en total
-                </p>
-              </div>
-              <button
-                type="button"
-                onClick={() => {
-                  void reload();
-                }}
-                disabled={loading}
-                aria-label="Actualizar tareas"
-                className={buttonClasses({
-                  variant: "ghost",
-                  size: "sm",
-                  className: "border border-line",
-                })}
-              >
-                <RefreshCw
-                  className={cn("size-4", loading && "animate-spin")}
-                  aria-hidden="true"
-                />
-                Actualizar
-              </button>
+      <div className="mt-12 space-y-16 sm:space-y-20">
+        {/* 01 · Gestión de postulaciones */}
+        <section
+          id="postulaciones"
+          aria-labelledby="postulaciones-title"
+          className="scroll-mt-24"
+        >
+          <Reveal>
+            <SectionHeading
+              number="01"
+              eyebrow="Postulaciones"
+              title="Gestión de postulaciones"
+              lead="Crea, prioriza y da seguimiento a cada tarea de tu búsqueda: vacantes, recordatorios y próximos pasos."
+              titleId="postulaciones-title"
+            />
+          </Reveal>
+
+          <div className="mt-8 grid items-start gap-6 lg:grid-cols-[minmax(0,360px)_minmax(0,1fr)] lg:gap-8">
+            <div className="lg:sticky lg:top-24">
+              <TaskForm onCreate={handleCreate} creating={creating} />
+              <p className="mt-3 hidden text-xs leading-relaxed text-subtle lg:block">
+                Consejo: usa las notas para registrar el enlace de la vacante o el siguiente paso.
+              </p>
             </div>
 
-            <div
-              role="group"
-              aria-label="Filtrar tareas"
-              className="mt-4 flex flex-wrap items-center gap-2"
-            >
-              {FILTERS.map((item) => {
-                const active = filter === item.id;
-                return (
-                  <button
-                    key={item.id}
-                    type="button"
-                    aria-pressed={active}
-                    aria-label={item.label}
-                    onClick={() => setFilter(item.id)}
-                    className={cn(
-                      "inline-flex min-h-10 items-center gap-2 rounded-xl border px-3.5 text-sm font-medium transition-colors",
-                      active
-                        ? "border-accent/50 bg-accent/15 text-accent"
-                        : "border-line bg-panel/60 text-muted hover:border-line-strong hover:text-fg",
-                    )}
+            <div className="min-w-0">
+              <div className="flex flex-wrap items-start justify-between gap-3">
+                <div>
+                  <h3
+                    id="tasks-list-title"
+                    className="font-display text-xl font-semibold tracking-tight text-fg sm:text-2xl"
                   >
-                    {item.label}
-                    <span
-                      aria-hidden="true"
-                      className={cn(
-                        "rounded-md px-1.5 py-0.5 font-mono text-[11px] tabular-nums",
-                        active ? "bg-accent/20 text-accent" : "bg-panel-2 text-subtle",
-                      )}
-                    >
-                      {counts[item.id]}
-                    </span>
-                  </button>
-                );
-              })}
-            </div>
-
-            {actionError && (
-              <div
-                role="alert"
-                className="mt-4 flex items-start gap-3 rounded-xl border border-danger/35 bg-danger/10 p-4 text-sm leading-relaxed text-fg"
-              >
-                <AlertTriangle className="mt-0.5 size-4 shrink-0 text-danger" aria-hidden="true" />
-                <p className="min-w-0 flex-1">{actionError}</p>
-                <button
-                  type="button"
-                  onClick={clearActionError}
-                  aria-label="Cerrar mensaje de error"
-                  className="-m-1 rounded-lg p-1.5 text-muted transition-colors hover:text-fg"
-                >
-                  <X className="size-4" aria-hidden="true" />
-                </button>
-              </div>
-            )}
-
-            {error && tasks.length > 0 && (
-              <div
-                role="alert"
-                className="mt-4 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-danger/35 bg-danger/10 p-4 text-sm leading-relaxed text-fg"
-              >
-                <span className="flex min-w-0 items-start gap-2.5">
-                  <AlertTriangle
-                    className="mt-0.5 size-4 shrink-0 text-danger"
-                    aria-hidden="true"
-                  />
-                  <span>No se pudieron actualizar las tareas. {error}</span>
-                </span>
+                    Tareas de postulación
+                  </h3>
+                  <p className="mt-1 text-sm text-muted" aria-live="polite">
+                    {counts.pendientes} pendientes · {counts.completadas} completadas ·{" "}
+                    {counts.todas} en total
+                  </p>
+                </div>
                 <button
                   type="button"
                   onClick={() => {
                     void reload();
                   }}
-                  className={buttonClasses({ variant: "danger", size: "sm" })}
+                  disabled={loading}
+                  aria-label="Actualizar tareas"
+                  className={buttonClasses({
+                    variant: "ghost",
+                    size: "sm",
+                    className: "border border-line",
+                  })}
                 >
-                  <RefreshCw className="size-4" aria-hidden="true" />
-                  Reintentar
+                  <RefreshCw
+                    className={cn("size-4", loading && "animate-spin")}
+                    aria-hidden="true"
+                  />
+                  Actualizar
                 </button>
               </div>
-            )}
 
-            <div className="mt-5">
-              {loading && tasks.length === 0 ? (
-                <LoadingState />
-              ) : error && tasks.length === 0 ? (
-                <ErrorState
-                  message={error}
-                  onRetry={() => {
-                    void reload();
-                  }}
-                />
-              ) : visible.length === 0 ? (
-                <EmptyState
-                  filter={filter}
-                  total={counts.todas}
-                  onShowAll={() => setFilter("todas")}
-                />
-              ) : (
-                <ul className="space-y-3" aria-label="Lista de tareas">
-                  {visible.map((task) => (
-                    <li key={task.id}>
-                      <TaskItem
-                        task={task}
-                        pending={pendingIds.has(task.id)}
-                        onToggle={toggleTask}
-                        onUpdate={updateTask}
-                        onDelete={handleDelete}
-                      />
-                    </li>
-                  ))}
-                </ul>
+              <div
+                role="group"
+                aria-label="Filtrar tareas"
+                className="mt-4 flex flex-wrap items-center gap-2"
+              >
+                {FILTERS.map((item) => {
+                  const active = filter === item.id;
+                  return (
+                    <button
+                      key={item.id}
+                      type="button"
+                      aria-pressed={active}
+                      aria-label={item.label}
+                      onClick={() => setFilter(item.id)}
+                      className={cn(
+                        "inline-flex min-h-10 items-center gap-2 rounded-xl border px-3.5 text-sm font-medium transition-colors",
+                        active
+                          ? "border-accent/50 bg-accent/15 text-accent"
+                          : "border-line bg-panel/60 text-muted hover:border-line-strong hover:text-fg",
+                      )}
+                    >
+                      {item.label}
+                      <span
+                        aria-hidden="true"
+                        className={cn(
+                          "rounded-md px-1.5 py-0.5 font-mono text-[11px] tabular-nums",
+                          active ? "bg-accent/20 text-accent" : "bg-panel-2 text-subtle",
+                        )}
+                      >
+                        {counts[item.id]}
+                      </span>
+                    </button>
+                  );
+                })}
+              </div>
+
+              {actionError && (
+                <div
+                  role="alert"
+                  className="mt-4 flex items-start gap-3 rounded-xl border border-danger/35 bg-danger/10 p-4 text-sm leading-relaxed text-fg"
+                >
+                  <AlertTriangle className="mt-0.5 size-4 shrink-0 text-danger" aria-hidden="true" />
+                  <p className="min-w-0 flex-1">{actionError}</p>
+                  <button
+                    type="button"
+                    onClick={clearActionError}
+                    aria-label="Cerrar mensaje de error"
+                    className="-m-1 rounded-lg p-1.5 text-muted transition-colors hover:text-fg"
+                  >
+                    <X className="size-4" aria-hidden="true" />
+                  </button>
+                </div>
               )}
+
+              {error && tasks.length > 0 && (
+                <div
+                  role="alert"
+                  className="mt-4 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-danger/35 bg-danger/10 p-4 text-sm leading-relaxed text-fg"
+                >
+                  <span className="flex min-w-0 items-start gap-2.5">
+                    <AlertTriangle
+                      className="mt-0.5 size-4 shrink-0 text-danger"
+                      aria-hidden="true"
+                    />
+                    <span>No se pudieron actualizar las tareas. {error}</span>
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      void reload();
+                    }}
+                    className={buttonClasses({ variant: "danger", size: "sm" })}
+                  >
+                    <RefreshCw className="size-4" aria-hidden="true" />
+                    Reintentar
+                  </button>
+                </div>
+              )}
+
+              <div className="mt-5">
+                {loading && tasks.length === 0 ? (
+                  <LoadingState />
+                ) : error && tasks.length === 0 ? (
+                  <ErrorState
+                    message={error}
+                    onRetry={() => {
+                      void reload();
+                    }}
+                  />
+                ) : visible.length === 0 ? (
+                  <EmptyState
+                    filter={filter}
+                    total={counts.todas}
+                    onShowAll={() => setFilter("todas")}
+                  />
+                ) : (
+                  <ul className="space-y-3" aria-label="Lista de tareas">
+                    {visible.map((task) => (
+                      <li key={task.id}>
+                        <TaskItem
+                          task={task}
+                          pending={pendingIds.has(task.id)}
+                          onToggle={toggleTask}
+                          onUpdate={updateTask}
+                          onDelete={handleDelete}
+                        />
+                      </li>
+                    ))}
+                  </ul>
+                )}
+              </div>
+
+              <p className="sr-only" role="status" aria-live="polite">
+                {notice}
+              </p>
             </div>
+          </div>
+        </section>
 
-            <p className="sr-only" role="status" aria-live="polite">
-              {notice}
-            </p>
-          </section>
-        </div>
-      </main>
+        {/* 02 · Coincidencia ATS */}
+        <AtsMatchSection />
 
-      <footer className="border-t border-line py-6 text-center text-xs text-subtle">
-        <p>
-          Las tareas se guardan en el servidor local a través de la API; no se usa localStorage.
-        </p>
-      </footer>
-    </div>
+        {/* 03 · Preparación de entrevistas */}
+        <InterviewSection />
+      </div>
+    </PanelShell>
   );
 }

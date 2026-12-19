@@ -4,7 +4,6 @@ import { ContactSection } from "./ContactSection";
 import { EducationSection } from "./EducationSection";
 import { ExperienceSection } from "./ExperienceSection";
 import { Hero } from "./Hero";
-import { InterviewSection } from "./InterviewSection";
 import { ProfileSection } from "./ProfileSection";
 import { ProjectsSection } from "./ProjectsSection";
 import { SkillsSection } from "./SkillsSection";
@@ -29,7 +28,6 @@ export function CvPage() {
         <ProjectsSection />
         <SkillsSection />
         <EducationSection />
-        <InterviewSection />
         <ContactSection />
       </main>
 

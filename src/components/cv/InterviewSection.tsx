@@ -80,7 +80,7 @@ function StarBlock({
   );
 }
 
-/** 06 · Preparación de entrevistas: pitch, guía STAR, banco de preguntas y preguntas para el entrevistador. */
+/** 03 · Preparación de entrevistas (panel): pitch, guía STAR, banco de preguntas y preguntas para el entrevistador. */
 export function InterviewSection() {
   const [category, setCategory] = useState<InterviewFilter>("Todas");
   const [openIds, setOpenIds] = useState<ReadonlySet<string>>(() => new Set<string>());
@@ -123,12 +123,12 @@ export function InterviewSection() {
     <section
       id="entrevista"
       aria-labelledby="entrevista-title"
-      className="cv-section scroll-mt-24 py-20 sm:py-24 lg:py-28 print:hidden"
+      className="scroll-mt-24 print:hidden"
     >
-      <div className="cv-container mx-auto w-full max-w-[1160px] px-5 sm:px-8">
+      <div className="w-full">
         <Reveal>
           <SectionHeading
-            number="06"
+            number="03"
             eyebrow="Preparación de entrevistas"
             title="Respuestas listas, basadas en hechos reales"
             lead="Pitch, guía STAR y un banco de preguntas con respuestas construidas a partir de la experiencia real del CV. Todo listo para estudiar, ensayar y copiar."

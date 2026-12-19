@@ -1,20 +1,19 @@
 import {
   Briefcase,
-  Hash,
   LayoutTemplate,
   Network,
   Server,
   Users,
   Wrench,
 } from "lucide-react";
-import { keywords, skillGroups } from "../../data/cv";
+import { skillGroups } from "../../data/cv";
 import { Chip } from "../ui/Chip";
 import { Reveal } from "../ui/Reveal";
 import { SectionHeading } from "../ui/SectionHeading";
 
 const GROUP_ICONS = [LayoutTemplate, Server, Network, Briefcase, Wrench, Users] as const;
 
-/** 04 · Habilidades: grupos con chips (sin barras de porcentaje inventadas) + keywords ATS. */
+/** 04 · Habilidades: grupos con chips (sin barras de porcentaje inventadas). */
 export function SkillsSection() {
   return (
     <section
@@ -60,24 +59,6 @@ export function SkillsSection() {
             );
           })}
         </div>
-
-        <Reveal className="mt-6">
-          <div className="rounded-2xl border border-line bg-panel/60 p-5 sm:p-6">
-            <p className="font-mono text-[11px] font-medium uppercase tracking-[0.22em] text-accent">
-              Palabras clave para filtros ATS
-            </p>
-            <ul className="mt-4 flex flex-wrap gap-2" aria-label="Palabras clave ATS">
-              {keywords.map((keyword) => (
-                <li key={keyword}>
-                  <span className="inline-flex items-center gap-1.5 rounded-lg border border-accent/25 bg-accent/[0.07] px-3 py-1.5 font-mono text-xs text-fg">
-                    <Hash className="size-3 text-accent" aria-hidden="true" />
-                    {keyword}
-                  </span>
-                </li>
-              ))}
-            </ul>
-          </div>
-        </Reveal>
       </div>
     </section>
   );

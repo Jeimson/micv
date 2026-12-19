@@ -13,6 +13,7 @@ import type { Priority, Task } from "../src/lib/tasksApi";
 
 const CONNECTION_ERROR =
   "No se pudo conectar con el servidor. Revisa tu conexión e inténtalo de nuevo.";
+const SIGNOUT_ERROR = "No se pudo cerrar la sesión. Inténtalo de nuevo.";
 
 interface BackendCall {
   method: string;
@@ -25,13 +26,23 @@ interface BackendControls {
   failCreate: boolean;
   failPatch: boolean;
   failDelete: boolean;
+  failSignOut: boolean;
+  failSignOutAfterEnding: boolean;
+  failSessionAfterSignOut: boolean;
 }
 
 interface BackendOptions {
   tasks?: Task[];
   listGate?: Promise<void>;
+  authenticated?: boolean;
   controls?: Partial<BackendControls>;
 }
+
+const TEST_SESSION = {
+  user: { name: "Jeimson", role: "owner" },
+  role: "owner",
+  expires: "2027-01-01T00:00:00.000Z",
+};
 
 function makeTask(overrides: Partial<Task> & { id: string; title: string }): Task {
   const createdAt = overrides.createdAt ?? "2026-12-01T09:00:00.000Z";
@@ -63,11 +74,15 @@ function isPriority(value: unknown): value is Priority {
 function createBackend(options: BackendOptions = {}) {
   const tasks: Task[] = (options.tasks ?? []).map((task) => ({ ...task }));
   const calls: BackendCall[] = [];
+  let authenticated = options.authenticated ?? true;
   const controls: BackendControls = {
     failListOnce: false,
     failCreate: false,
     failPatch: false,
     failDelete: false,
+    failSignOut: false,
+    failSignOutAfterEnding: false,
+    failSessionAfterSignOut: false,
     ...options.controls,
   };
 
@@ -84,11 +99,63 @@ function createBackend(options: BackendOptions = {}) {
     const rawUrl = typeof input === "string" ? input : input instanceof URL ? input.toString() : input.url;
     const url = rawUrl.replace(/^https?:\/\/[^/]+/, "");
     const method = (init?.method ?? "GET").toUpperCase();
-    let body: Record<string, unknown> | undefined;
+    let body: unknown;
     if (typeof init?.body === "string" && init.body.length > 0) {
-      body = JSON.parse(init.body) as Record<string, unknown>;
+      try {
+        body = JSON.parse(init.body) as unknown;
+      } catch {
+        body = Object.fromEntries(new URLSearchParams(init.body));
+      }
     }
     calls.push({ method, url, body });
+
+    // --- Auth.js (mock fiel al contrato de /api/auth/*) ---
+    if (url === "/api/auth/session" && method === "GET") {
+      if (controls.failSessionAfterSignOut && !authenticated) {
+        controls.failSessionAfterSignOut = false;
+        throw new TypeError("Failed to fetch");
+      }
+      return makeResponse(200, authenticated ? TEST_SESSION : null);
+    }
+
+    if (url === "/api/auth/csrf" && method === "GET") {
+      return makeResponse(200, { csrfToken: "csrf-token-de-prueba" });
+    }
+
+    if (url === "/api/auth/signout" && method === "POST") {
+      if (controls.failSignOut) {
+        controls.failSignOut = false;
+        throw new TypeError("Failed to fetch");
+      }
+      if (controls.failSignOutAfterEnding) {
+        // Simula que el servidor ya invalidó la sesión pero la respuesta falla
+        // en el navegador (p. ej., el redirect acaba en 404/405 o error de red).
+        controls.failSignOutAfterEnding = false;
+        authenticated = false;
+        throw new TypeError("Failed to fetch");
+      }
+      authenticated = false;
+      return makeResponse(200, {});
+    }
+
+    if (url === "/api/auth/callback/credentials" && method === "POST") {
+      const form = (body ?? {}) as Record<string, unknown>;
+      const ok =
+        form.username === "jeimson" &&
+        typeof form.password === "string" &&
+        form.password.length > 0 &&
+        form.csrfToken === "csrf-token-de-prueba";
+      if (!ok) {
+        return makeResponse(302, undefined);
+      }
+      authenticated = true;
+      return makeResponse(302, undefined);
+    }
+
+    // --- API de tareas (exige sesión) ---
+    if (url === "/api/tasks" || url.startsWith("/api/tasks/")) {
+      if (!authenticated) return makeResponse(401, { error: "No autorizado" });
+    }
 
     if (url === "/api/tasks") {
       if (method === "GET") {
@@ -105,7 +172,7 @@ function createBackend(options: BackendOptions = {}) {
           controls.failCreate = false;
           throw new TypeError("Failed to fetch");
         }
-        const payload = body ?? {};
+        const payload = (body ?? {}) as Record<string, unknown>;
         const title = typeof payload.title === "string" ? payload.title.trim() : "";
         if (title.length === 0) {
           return makeResponse(400, {
@@ -141,7 +208,7 @@ function createBackend(options: BackendOptions = {}) {
           controls.failPatch = false;
           throw new TypeError("Failed to fetch");
         }
-        const patch = body ?? {};
+        const patch = (body ?? {}) as Record<string, unknown>;
         const current = tasks[index];
         const next: Task = { ...current };
         if (typeof patch.title === "string") {
@@ -193,8 +260,21 @@ function deferred(): { promise: Promise<void>; resolve: () => void } {
   return { promise, resolve };
 }
 
+function taskCalls(backend: Backend, method?: string): BackendCall[] {
+  return backend.calls.filter(
+    (call) =>
+      (call.url === "/api/tasks" || call.url.startsWith("/api/tasks/")) &&
+      (method === undefined || call.method === method),
+  );
+}
+
 function patchCalls(backend: Backend): BackendCall[] {
-  return backend.calls.filter((call) => call.method === "PATCH");
+  return taskCalls(backend, "PATCH");
+}
+
+/** Grupo de filtros de tareas (evita colisión con el filtro «Todas» de entrevistas). */
+function taskFilters() {
+  return within(screen.getByRole("group", { name: "Filtrar tareas" }));
 }
 
 beforeEach(() => {
@@ -235,10 +315,14 @@ describe("Panel de tareas (#/panel)", () => {
 
     renderPanel(backend);
 
+    // 1) Mientras se comprueba la sesión: esqueleto del panel.
     expect(
       screen.getByRole("heading", { level: 1, name: "Panel de postulaciones" }),
     ).toBeInTheDocument();
-    expect(screen.getByText("Cargando tareas…")).toBeInTheDocument();
+    expect(screen.getByText("Comprobando sesión…")).toBeInTheDocument();
+
+    // 2) Con sesión, el panel de tareas muestra su estado de carga.
+    expect(await screen.findByText("Cargando tareas…")).toBeInTheDocument();
 
     gate.resolve();
 
@@ -254,8 +338,11 @@ describe("Panel de tareas (#/panel)", () => {
     ]);
 
     expect(screen.getByText("2 pendientes · 1 completadas · 3 en total")).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Todas" })).toHaveAttribute("aria-pressed", "true");
-    expect(backend.calls.filter((call) => call.method === "GET")).toHaveLength(1);
+    expect(taskFilters().getByRole("button", { name: "Todas" })).toHaveAttribute(
+      "aria-pressed",
+      "true",
+    );
+    expect(taskCalls(backend, "GET")).toHaveLength(1);
   });
 
   it("crea una tarea con título, notas y prioridad y la muestra en la lista", async () => {
@@ -281,7 +368,7 @@ describe("Panel de tareas (#/panel)", () => {
     expect(screen.getByText("Prioridad alta")).toBeInTheDocument();
     expect(screen.getByText("2 pendientes · 0 completadas · 2 en total")).toBeInTheDocument();
 
-    const postCalls = backend.calls.filter((call) => call.method === "POST");
+    const postCalls = taskCalls(backend, "POST");
     expect(postCalls).toHaveLength(1);
     expect(postCalls[0]?.body).toEqual({
       title: "Enviar postulación",
@@ -317,7 +404,7 @@ describe("Panel de tareas (#/panel)", () => {
     await user.type(titleInput, "    ");
     await user.click(screen.getByRole("button", { name: "Agregar tarea" }));
     expect(screen.getByRole("alert")).toHaveTextContent("El título es obligatorio.");
-    expect(backend.calls.filter((call) => call.method === "POST")).toHaveLength(0);
+    expect(taskCalls(backend, "POST")).toHaveLength(0);
 
     // Al corregir el valor, el error desaparece y la creación funciona.
     await user.clear(titleInput);
@@ -326,7 +413,7 @@ describe("Panel de tareas (#/panel)", () => {
 
     await user.click(screen.getByRole("button", { name: "Agregar tarea" }));
     await screen.findByRole("heading", { level: 3, name: "Tarea válida" });
-    expect(backend.calls.filter((call) => call.method === "POST")).toHaveLength(1);
+    expect(taskCalls(backend, "POST")).toHaveLength(1);
   });
 
   it("muestra el error del formulario si la creación falla por red y conserva lo escrito", async () => {
@@ -546,19 +633,19 @@ describe("Panel de tareas (#/panel)", () => {
     await screen.findByRole("heading", { level: 3, name: "Pendiente única" });
     expect(screen.getByRole("heading", { level: 3, name: "Completada única" })).toBeInTheDocument();
 
-    const pendingFilter = screen.getByRole("button", { name: "Pendientes" });
+    const pendingFilter = taskFilters().getByRole("button", { name: "Pendientes" });
     await user.click(pendingFilter);
     expect(pendingFilter).toHaveAttribute("aria-pressed", "true");
     expect(screen.getByRole("heading", { level: 3, name: "Pendiente única" })).toBeInTheDocument();
     expect(screen.queryByRole("heading", { level: 3, name: "Completada única" })).toBeNull();
 
-    const completedFilter = screen.getByRole("button", { name: "Completadas" });
+    const completedFilter = taskFilters().getByRole("button", { name: "Completadas" });
     await user.click(completedFilter);
     expect(completedFilter).toHaveAttribute("aria-pressed", "true");
     expect(screen.getByRole("heading", { level: 3, name: "Completada única" })).toBeInTheDocument();
     expect(screen.queryByRole("heading", { level: 3, name: "Pendiente única" })).toBeNull();
 
-    const allFilter = screen.getByRole("button", { name: "Todas" });
+    const allFilter = taskFilters().getByRole("button", { name: "Todas" });
     await user.click(allFilter);
     expect(allFilter).toHaveAttribute("aria-pressed", "true");
     expect(screen.getByRole("heading", { level: 3, name: "Pendiente única" })).toBeInTheDocument();
@@ -583,14 +670,17 @@ describe("Panel de tareas (#/panel)", () => {
 
     await screen.findByRole("heading", { level: 3, name: "Solo pendiente" });
 
-    await user.click(screen.getByRole("button", { name: "Completadas" }));
+    await user.click(taskFilters().getByRole("button", { name: "Completadas" }));
     expect(
       screen.getByRole("heading", { level: 3, name: "Aún no hay tareas completadas" }),
     ).toBeInTheDocument();
     expect(screen.queryByRole("heading", { level: 3, name: "Solo pendiente" })).toBeNull();
 
     await user.click(screen.getByRole("button", { name: "Ver todas las tareas" }));
-    expect(screen.getByRole("button", { name: "Todas" })).toHaveAttribute("aria-pressed", "true");
+    expect(taskFilters().getByRole("button", { name: "Todas" })).toHaveAttribute(
+      "aria-pressed",
+      "true",
+    );
     expect(screen.getByRole("heading", { level: 3, name: "Solo pendiente" })).toBeInTheDocument();
   });
 
@@ -608,7 +698,7 @@ describe("Panel de tareas (#/panel)", () => {
     ).toBeInTheDocument();
     expect(within(alert).getByText(CONNECTION_ERROR)).toBeInTheDocument();
     expect(screen.queryByRole("heading", { level: 3, name: "Tarea tras reintento" })).toBeNull();
-    expect(backend.calls.filter((call) => call.method === "GET")).toHaveLength(1);
+    expect(taskCalls(backend, "GET")).toHaveLength(1);
 
     await user.click(within(alert).getByRole("button", { name: "Reintentar" }));
 
@@ -616,7 +706,140 @@ describe("Panel de tareas (#/panel)", () => {
       await screen.findByRole("heading", { level: 3, name: "Tarea tras reintento" }),
     ).toBeInTheDocument();
     expect(screen.queryByRole("alert")).toBeNull();
-    expect(backend.calls.filter((call) => call.method === "GET")).toHaveLength(2);
+    expect(taskCalls(backend, "GET")).toHaveLength(2);
+  });
+
+  it("muestra usuario, las tres secciones 01/02/03 en orden y «Cerrar sesión» vuelve al login", async () => {
+    const user = userEvent.setup();
+    const backend = createBackend({
+      tasks: [makeTask({ id: "t-1", title: "Tarea inicial" })],
+    });
+    renderPanel(backend);
+
+    await screen.findByRole("heading", { level: 3, name: "Tarea inicial" });
+
+    expect(screen.getByText("Sesión iniciada como")).toBeInTheDocument();
+    expect(screen.getByText("Jeimson")).toBeInTheDocument();
+
+    const sectionHeadings = screen
+      .getAllByRole("heading", { level: 2 })
+      .map((heading) => heading.getAttribute("aria-label"));
+    expect(sectionHeadings).toEqual([
+      "Postulaciones: Gestión de postulaciones",
+      "Coincidencia ATS: Palabras clave con evidencia real",
+      "Preparación de entrevistas: Respuestas listas, basadas en hechos reales",
+    ]);
+    const postulaciones = document.getElementById("postulaciones");
+    const ats = document.getElementById("coincidencia-ats");
+    const entrevista = document.getElementById("entrevista");
+    expect(postulaciones).not.toBeNull();
+    expect(ats).not.toBeNull();
+    expect(entrevista).not.toBeNull();
+    expect(within(postulaciones as HTMLElement).getAllByText("01").length).toBeGreaterThan(0);
+    expect(within(ats as HTMLElement).getAllByText("02").length).toBeGreaterThan(0);
+    expect(within(entrevista as HTMLElement).getAllByText("03").length).toBeGreaterThan(0);
+    expect(screen.getByRole("list", { name: "Preguntas de entrevista" })).toBeInTheDocument();
+
+    const signOutButton = screen.getByRole("button", { name: "Cerrar sesión" });
+    expect(signOutButton).toBeEnabled();
+    await user.click(signOutButton);
+
+    expect(
+      await screen.findByRole("heading", { level: 2, name: "Iniciar sesión" }),
+    ).toBeInTheDocument();
+    expect(screen.getByLabelText("Usuario")).toBeInTheDocument();
+    expect(screen.getByLabelText("Contraseña")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Iniciar sesión" })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Cerrar sesión" })).toBeNull();
+    expect(screen.queryByRole("list", { name: "Lista de tareas" })).toBeNull();
+
+    const signOutCalls = backend.calls.filter(
+      (call) => call.method === "POST" && call.url === "/api/auth/signout",
+    );
+    expect(signOutCalls).toHaveLength(1);
+    expect(taskCalls(backend, "GET")).toHaveLength(1);
+  });
+
+  it("muestra error accesible si no se puede verificar el cierre de sesión y conserva el panel", async () => {
+    const user = userEvent.setup();
+    const backend = createBackend({
+      tasks: [makeTask({ id: "t-1", title: "Tarea visible" })],
+      controls: { failSignOut: true },
+    });
+    renderPanel(backend);
+
+    await screen.findByRole("heading", { level: 3, name: "Tarea visible" });
+
+    await user.click(screen.getByRole("button", { name: "Cerrar sesión" }));
+
+    const alert = await screen.findByRole("alert");
+    expect(alert).toHaveTextContent(SIGNOUT_ERROR);
+    expect(
+      screen.getByRole("heading", { level: 1, name: "Panel de postulaciones" }),
+    ).toBeInTheDocument();
+    expect(screen.getByRole("heading", { level: 3, name: "Tarea visible" })).toBeInTheDocument();
+
+    await waitFor(() => {
+      expect(screen.getByRole("button", { name: "Cerrar sesión" })).toBeEnabled();
+    });
+
+    await user.click(screen.getByRole("button", { name: "Cerrar aviso de sesión" }));
+    expect(screen.queryByRole("alert")).toBeNull();
+  });
+
+  it("considera exitoso el cierre si el POST falla pero la sesión ya no está activa", async () => {
+    const user = userEvent.setup();
+    const backend = createBackend({
+      tasks: [makeTask({ id: "t-1", title: "Tarea visible" })],
+      controls: { failSignOutAfterEnding: true },
+    });
+    renderPanel(backend);
+
+    await screen.findByRole("heading", { level: 3, name: "Tarea visible" });
+
+    await user.click(screen.getByRole("button", { name: "Cerrar sesión" }));
+
+    expect(await screen.findByRole("form", { name: "Iniciar sesión" })).toBeInTheDocument();
+    expect(screen.queryByRole("alert")).toBeNull();
+    expect(screen.queryByRole("button", { name: "Cerrar sesión" })).toBeNull();
+    expect(screen.queryByRole("list", { name: "Lista de tareas" })).toBeNull();
+
+    // El POST de logout se intentó una vez y luego se verificó la sesión real.
+    expect(
+      backend.calls.filter(
+        (call) => call.method === "POST" && call.url === "/api/auth/signout",
+      ),
+    ).toHaveLength(1);
+    expect(
+      backend.calls.filter(
+        (call) => call.method === "GET" && call.url === "/api/auth/session",
+      ).length,
+    ).toBeGreaterThanOrEqual(2);
+  });
+
+  it("muestra error de cierre si no se puede verificar la sesión por red tras el logout", async () => {
+    const user = userEvent.setup();
+    const backend = createBackend({
+      tasks: [makeTask({ id: "t-1", title: "Tarea visible" })],
+      controls: { failSessionAfterSignOut: true },
+    });
+    renderPanel(backend);
+
+    await screen.findByRole("heading", { level: 3, name: "Tarea visible" });
+
+    await user.click(screen.getByRole("button", { name: "Cerrar sesión" }));
+
+    const alert = await screen.findByRole("alert");
+    expect(alert).toHaveTextContent(SIGNOUT_ERROR);
+    expect(
+      screen.getByRole("heading", { level: 1, name: "Panel de postulaciones" }),
+    ).toBeInTheDocument();
+    expect(screen.getByRole("heading", { level: 3, name: "Tarea visible" })).toBeInTheDocument();
+    expect(screen.queryByRole("form", { name: "Iniciar sesión" })).toBeNull();
+
+    await waitFor(() => {
+      expect(screen.getByRole("button", { name: "Cerrar sesión" })).toBeEnabled();
+    });
   });
 
   it("escapa el HTML de título y notas sin inyectar markup (XSS)", async () => {

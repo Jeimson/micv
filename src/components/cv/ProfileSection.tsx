@@ -1,11 +1,11 @@
-import { CircleCheck, Layers, TrendingUp, Workflow } from "lucide-react";
-import { about, atsMatch } from "../../data/cv";
+import { Layers, TrendingUp, Workflow } from "lucide-react";
+import { about } from "../../data/cv";
 import { Reveal } from "../ui/Reveal";
 import { SectionHeading } from "../ui/SectionHeading";
 
 const PILLAR_ICONS = [Workflow, Layers, TrendingUp] as const;
 
-/** 01 · Perfil: resumen ATS, pilares diferenciales y matriz de coincidencia con palabras clave. */
+/** 01 · Perfil: resumen profesional y pilares diferenciales. */
 export function ProfileSection() {
   return (
     <section
@@ -66,36 +66,6 @@ export function ProfileSection() {
             })}
           </div>
         </div>
-
-        <Reveal className="mt-12">
-          <div className="rounded-2xl border border-line bg-panel/70 p-6 sm:p-8">
-            <div className="flex flex-wrap items-end justify-between gap-3">
-              <div>
-                <p className="font-mono text-[11px] font-medium uppercase tracking-[0.22em] text-accent">
-                  Coincidencia ATS
-                </p>
-                <h3 className="mt-2 font-display text-xl font-semibold tracking-tight text-fg sm:text-2xl">
-                  Palabras clave con evidencia real
-                </h3>
-              </div>
-              <p className="font-mono text-xs text-subtle">
-                {atsMatch.length} coincidencias verificables
-              </p>
-            </div>
-
-            <dl className="mt-6 grid gap-x-8 gap-y-5 sm:grid-cols-2">
-              {atsMatch.map((item) => (
-                <div key={item.keyword} className="border-l-2 border-accent/30 pl-4">
-                  <dt className="flex items-center gap-2 font-mono text-xs font-medium uppercase tracking-wider text-accent">
-                    <CircleCheck className="size-4 shrink-0" aria-hidden="true" />
-                    {item.keyword}
-                  </dt>
-                  <dd className="mt-1.5 text-sm leading-relaxed text-muted">{item.evidence}</dd>
-                </div>
-              ))}
-            </dl>
-          </div>
-        </Reveal>
       </div>
     </section>
   );

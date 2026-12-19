@@ -17,6 +17,9 @@ import fs from "node:fs/promises";
 import path from "node:path";
 
 import { createTaskStore, StorageError } from "./storage.mjs";
+import { createAuthHandler, getAuthSession } from "./auth.mjs";
+
+export { createAuthHandler };
 
 /** @typedef {import("node:http").IncomingMessage} IncomingMessage */
 /** @typedef {import("node:http").ServerResponse} ServerResponse */
@@ -225,6 +228,16 @@ function extractRawPathname(rawUrl) {
   if (hashIndex !== -1) value = value.slice(0, hashIndex);
   if (!value.startsWith("/")) value = `/${value}`;
   return value;
+}
+
+/**
+ * Indica si el pathname pertenece a los endpoints de Auth.js (`/api/auth/*`).
+ *
+ * @param {string} pathname
+ * @returns {boolean}
+ */
+function isAuthPathname(pathname) {
+  return pathname === "/api/auth" || pathname.startsWith("/api/auth/");
 }
 
 /**
@@ -709,10 +722,13 @@ async function handleItemRequest(req, res, method, id, store) {
 }
 
 /**
- * Crea el handler de la API de tareas.
+ * Crea el handler de la API: Auth.js en `/api/auth/*` y tareas en `/api/tasks*`.
  *
  * Espera que `req.url` contenga el path completo empezando por `/api` (p. ej.
- * `/api/tasks`, `/api/tasks/abc`, `/api/tasks?x=1`). Responde siempre JSON con
+ * `/api/tasks`, `/api/tasks/abc`, `/api/tasks?x=1`, `/api/auth/session`).
+ * Las rutas de Auth.js se delegan primero al handler de autenticación. Todas
+ * las rutas `/api/tasks*` (salvo `OPTIONS`) exigen una sesión válida; si no la
+ * hay responden `401 { error: "No autorizado" }`. Respuestas JSON con
  * `Cache-Control: no-store`.
  *
  * `publicDir` se acepta por contrato/firma compartida, pero el handler de API
@@ -724,11 +740,18 @@ async function handleItemRequest(req, res, method, id, store) {
 export function createApiHandler({ dataFile, publicDir } = {}) {
   void publicDir;
   const store = createTaskStore({ dataFile });
+  const authHandler = createAuthHandler();
 
   return async function apiHandler(req, res) {
     try {
       const method = (req.method || "GET").toUpperCase();
       const url = parseRequestUrl(req.url);
+
+      // Auth.js siempre va primero: /api/auth/*
+      if (isAuthPathname(url.pathname)) {
+        await authHandler(req, res);
+        return;
+      }
 
       const originError = checkRequestOrigin(req);
       if (originError) {
@@ -754,6 +777,15 @@ export function createApiHandler({ dataFile, publicDir } = {}) {
         }
         sendJson(res, 404, { error: "Ruta no encontrada" });
         return;
+      }
+
+      // Preflight permitido sin sesión; el resto de /api/tasks exige sesión.
+      if (method !== "OPTIONS") {
+        const session = await getAuthSession(req);
+        if (!session || !session.user) {
+          sendJson(res, 401, { error: "No autorizado" });
+          return;
+        }
       }
 
       if (segments.length === 2) {
@@ -809,6 +841,7 @@ async function readStaticFile(filePath) {
  */
 export function createAppServer({ dataFile, publicDir } = {}) {
   const apiHandler = createApiHandler({ dataFile, publicDir });
+  const authHandler = createAuthHandler();
   const staticRoot = path.resolve(
     publicDir || path.join(process.cwd(), "dist"),
   );
@@ -909,10 +942,18 @@ export function createAppServer({ dataFile, publicDir } = {}) {
   const server = http.createServer((req, res) => {
     void (async () => {
       let isApiRequest = false;
+      let isAuthRequest = false;
       try {
         const method = (req.method || "GET").toUpperCase();
         const url = parseRequestUrl(req.url);
         const pathname = url.pathname;
+
+        // Auth.js se enruta ANTES que el handler de tareas.
+        isAuthRequest = isAuthPathname(pathname);
+        if (isAuthRequest) {
+          await authHandler(req, res);
+          return;
+        }
 
         isApiRequest =
           pathname === "/api" || pathname.startsWith("/api/");
@@ -950,7 +991,7 @@ export function createAppServer({ dataFile, publicDir } = {}) {
           return;
         }
         console.error("[server] Error inesperado:", error);
-        if (isApiRequest) {
+        if (isApiRequest || isAuthRequest) {
           sendJson(res, 500, { error: "Error interno del servidor" });
         } else {
           sendText(res, 500, "Error interno del servidor");

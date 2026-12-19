@@ -119,12 +119,12 @@ export function TaskForm({ onCreate, creating }: TaskFormProps) {
           <CirclePlus className="size-5" aria-hidden="true" />
         </span>
         <div>
-          <h2
+          <h3
             id={`${baseId}-heading`}
             className="font-display text-lg font-semibold tracking-tight text-fg"
           >
             Nueva tarea
-          </h2>
+          </h3>
           <p className="text-xs text-subtle">Se guarda en el servidor al instante.</p>
         </div>
       </div>

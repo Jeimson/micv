@@ -3,15 +3,23 @@ import { defineConfig } from "vitest/config";
 import react from "@vitejs/plugin-react";
 import tailwindcss from "@tailwindcss/vite";
 
+type ApiHandler = (
+  req: import("node:http").IncomingMessage,
+  res: import("node:http").ServerResponse,
+) => void | Promise<void>;
+
+interface ApiHandlers {
+  tasks: ApiHandler;
+  auth: ApiHandler;
+}
+
 /**
- * Monta la API local de tareas (`/api/*`) dentro del servidor de desarrollo de
- * Vite, reutilizando el mismo handler que usa el servidor de producción
- * (`server/app.mjs`). Así `npm run dev` levanta frontend + API en un solo paso.
+ * Monta Auth.js (`/api/auth/*`) y la API de tareas (`/api/tasks*`) dentro del
+ * servidor de desarrollo de Vite, reutilizando los mismos handlers que usa el
+ * servidor de producción (`server/app.mjs`). `npm run dev` levanta todo junto.
  */
-function tasksApiPlugin(): Plugin {
-  let handlerPromise: Promise<
-    (req: import("node:http").IncomingMessage, res: import("node:http").ServerResponse) => void | Promise<void>
-  > | null = null;
+function localApiPlugin(): Plugin {
+  let handlersPromise: Promise<ApiHandlers> | null = null;
 
   return {
     name: "local-tasks-api",
@@ -20,14 +28,19 @@ function tasksApiPlugin(): Plugin {
         const pathname = (req.url ?? "").split("?")[0];
         if (pathname !== "/api" && !pathname.startsWith("/api/")) return next();
 
-        handlerPromise ??= import("./server/app.mjs").then(({ createApiHandler }) =>
-          createApiHandler(),
+        handlersPromise ??= import("./server/app.mjs").then(
+          ({ createApiHandler, createAuthHandler }) => ({
+            tasks: createApiHandler(),
+            auth: createAuthHandler(),
+          }),
         );
 
-        handlerPromise
-          .then((handler) => handler(req, res))
+        handlersPromise
+          .then((handlers) =>
+            pathname.startsWith("/api/auth/") ? handlers.auth(req, res) : handlers.tasks(req, res),
+          )
           .catch((error: unknown) => {
-            handlerPromise = null; // Permite reintentar el import en la próxima petición.
+            handlersPromise = null; // Permite reintentar el import en la próxima petición.
             console.error("[tasks-api] Error inesperado:", error);
             if (!res.headersSent) {
               res.statusCode = 500;
@@ -42,7 +55,7 @@ function tasksApiPlugin(): Plugin {
 }
 
 export default defineConfig({
-  plugins: [react(), tailwindcss(), tasksApiPlugin()],
+  plugins: [react(), tailwindcss(), localApiPlugin()],
   server: {
     port: 5173,
     strictPort: false,

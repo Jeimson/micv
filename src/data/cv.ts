@@ -137,7 +137,6 @@ export const navItems: NavItem[] = [
   { id: "proyectos", label: "Proyectos" },
   { id: "habilidades", label: "Habilidades" },
   { id: "formacion", label: "Formación" },
-  { id: "entrevista", label: "Entrevista" },
   { id: "contacto", label: "Contacto" },
 ];
 

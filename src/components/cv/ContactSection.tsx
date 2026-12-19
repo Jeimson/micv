@@ -18,7 +18,7 @@ function ContactLabel({ children }: { children: string }) {
   );
 }
 
-/** 07 · Contacto: email (mailto + copiar), teléfonos (tel:), ubicación y CTA final. */
+/** 06 · Contacto: email (mailto + copiar), teléfonos (tel:), ubicación y CTA final. */
 export function ContactSection() {
   return (
     <section
@@ -29,7 +29,7 @@ export function ContactSection() {
       <div className="cv-container mx-auto w-full max-w-[1160px] px-5 sm:px-8">
         <Reveal>
           <SectionHeading
-            number="07"
+            number="06"
             eyebrow="Contacto"
             title="Hablemos de tu próximo reto"
             lead="Disponible para nuevos retos en modalidad remota o híbrida. Escríbeme y conversamos sobre cómo puedo aportar a tu equipo desde el primer día."

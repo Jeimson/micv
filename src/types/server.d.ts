@@ -13,5 +13,7 @@ declare module "*/server/app.mjs" {
 
   export function createApiHandler(options?: ApiHandlerOptions): ApiHandler;
 
+  export function createAuthHandler(options?: ApiHandlerOptions): ApiHandler;
+
   export function createAppServer(options?: ApiHandlerOptions): Server;
 }

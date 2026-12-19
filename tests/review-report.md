@@ -1,8 +1,8 @@
-# Informe de revisión e integración — CV web + panel de tareas
+# Informe de revisión e integración — CV web + Auth.js + panel privado
 
-- **Fecha:** 2026-12-17
-- **Alcance revisado:** `src/**`, `server/**`, `vite.config.ts`, `index.html`, `data/tasks.json`, `README.md`
-- **Pruebas creadas:** `tests/api.integration.test.ts`, `tests/tasks-panel.test.tsx`, `tests/app-render.test.tsx`
+- **Fecha:** 2026-12-18
+- **Alcance revisado:** `src/**`, `server/**`, `vite.config.ts`, `index.html`, `README.md`, `package.json`, `.gitignore`
+- **Pruebas en `tests/`:** `api.integration.test.ts`, `tasks-panel.test.tsx`, `auth-ui.test.tsx`, `app-render.test.tsx`
 - **Cambios en producción:** ninguno (solo se escribió en `tests/**`)
 - **Dependencias instaladas:** ninguna
 
@@ -10,11 +10,16 @@
 
 **APTO CON OBSERVACIONES**
 
-No se encontraron defectos funcionales ni incumplimientos del contrato API en las
-pruebas de integración (49/49 en verde). `npm run typecheck` y `npm run build`
-terminan correctamente. Los hallazgos restantes son de seguridad en despliegue,
-accesibilidad/UX en un breakpoint concreto y mantenibilidad; ninguno bloquea la
-entrega.
+La integración de Auth.js (`@auth/core`) con el servidor Node nativo y el panel
+privado (`#/panel`) funciona de extremo a extremo. Las 69 pruebas pasan
+(API real con servidor efímero, UI del panel con `fetch` mockeado, flujo de
+login/logout y render del CV). `npm run typecheck` y `npm run build` terminan sin
+errores.
+
+Los defectos funcionales y de contrato detectados en la ronda anterior quedaron
+resueltos. Los hallazgos restantes son de documentación, endurecimiento de
+seguridad para un despliegue expuesto y matices de accesibilidad; ninguno
+bloquea la entrega local.
 
 ---
 
@@ -24,42 +29,99 @@ Comando: `npx vitest run`
 
 | Archivo | Nº tests | Resultado | Duración aprox. |
 | --- | ---: | --- | ---: |
-| `tests/api.integration.test.ts` | 32 | 32 pass / 0 fail | ~1.24 s |
-| `tests/tasks-panel.test.tsx` | 14 | 14 pass / 0 fail | ~4.26 s |
-| `tests/app-render.test.tsx` | 3 | 3 pass / 0 fail | ~2.53 s |
-| **Total** | **49** | **49 pass / 0 fail** | **6.56 s (suite completa)** |
+| `tests/api.integration.test.ts` | 42 | 42 pass / 0 fail | ~6,0 s |
+| `tests/tasks-panel.test.tsx` | 18 | 18 pass / 0 fail | ~15,0 s |
+| `tests/auth-ui.test.tsx` | 6 | 6 pass / 0 fail | ~4,7 s |
+| `tests/app-render.test.tsx` | 3 | 3 pass / 0 fail | ~2,0 s |
+| **Total** | **69** | **69 pass / 0 fail** | **19,5 s (suite completa)** |
+
+> Las duraciones por archivo son la suma de sus tests en la ejecución en
+> paralelo; la suite completa termina en ~19,5 s. El stderr de Auth.js en los
+> casos de cookie manipulada quedó silenciado en las pruebas para no ensuciar la
+> salida.
+>
+> **Credencial local para las pruebas de login:** las pruebas de integración que
+> requieren una sesión real (login correcto, logout, cookie manipulada, CRUD con
+> sesión, 415/403, persistencia, rutas de API y parte de estáticos/traversal)
+> obtienen la contraseña de `process.env.TEST_PASSWORD` o, si no está definida,
+> de `data/.test-password` (archivo local ignorado por Git). Si ninguno existe,
+> esas pruebas se marcan como omitidas con `it.skipIf`/`describe.skipIf` en lugar
+> de fallar; para ejecutar la suite completa de autenticación hay que definir
+> `TEST_PASSWORD` o crear `data/.test-password`. La contraseña no se versiona ni
+> se imprime en los tests.
 
 Cobertura funcional verificada:
 
-- **API (`server/app.mjs` + `server/storage.mjs`):** GET inicial y creación del
-  archivo, POST 201 con forma exacta del `Task` y defaults, límites 120/500,
-  validaciones 400 (campos y JSON inválido), 413 (>100 KB declarado y real),
-  GET/PATCH/DELETE por id, PATCH parcial y `updatedAt` monotónico, 404, 405 con
-  `Allow`, OPTIONS 204, 404 JSON en rutas desconocidas, persistencia en disco
-  tras cada operación y tras reinicio del servidor, formato legado (array), JSON
-  corrupto/estructura inválida → 500 sin sobrescribir, concurrencia de 15 POST
-  simultáneos sin pérdidas ni temporales huérfanos, cabeceras
-  `Content-Type: application/json; charset=utf-8` y `Cache-Control: no-store`.
-- **Estáticos y seguridad:** `index.html`, assets con MIME y `Content-Length`,
-  fallback SPA, HEAD, 405 para métodos no GET/HEAD, bloqueo de path traversal
-  (`/../`, `%2e%2e`, `..%2f`) con 403, NUL y codificación inválida con 400, y
-  404 con pista de build si no existe `index.html`.
-- **Panel (`#/panel`, jsdom + Testing Library + user-event):** carga inicial,
-  listado ordenado (pendientes primero), creación con título/notas/prioridad,
-  validación de título vacío y solo espacios, error de red en creación y en
-  carga con reintento, toggle completar/reabrir, edición en línea y cancelación,
-  validación en edición, eliminación con confirmación en dos pasos y
-  cancelación, filtros Todas/Pendientes/Completadas, estados vacíos (inicial y
-  de filtro), reversión optimista con error de acción, y escape de HTML (XSS).
-- **CV (`#/`):** identidad, rol, titular, secciones y anclas, experiencia,
-  proyectos, pitch de 30 segundos, 14 preguntas de entrevista con despliegue y
-  filtro por categoría, preguntas para el entrevistador, referencias y
-  navegación por `hashchange` CV ↔ panel con cambio de `document.title`.
+- **Auth.js real (`server/auth.mjs` + `server/app.mjs`):**
+  - `GET /api/auth/session` sin cookie → `200 null` JSON, `Cache-Control: no-store`.
+  - `GET /api/auth/csrf` → token y cookies `HttpOnly`, `SameSite=Lax`, `Path=/`
+    (sin `Secure` en HTTP local).
+  - `POST /api/auth/callback/credentials` (form-urlencoded) con CSRF válido →
+    `302` + cookie `authjs.session-token` `HttpOnly`/`SameSite=Lax`; sesión con
+    `user.name = "Jeimson"`, `role = "owner"` y `expires` futuro, sin filtrar
+    credenciales en la respuesta.
+  - Contraseña incorrecta → sin cookie de sesión y sesión `null`.
+  - CSRF ausente, falso o sin cookie previa → no inicia sesión (`MissingCSRF`).
+  - Logout (`POST /api/auth/signout`) → `302`, cookie de sesión expirada
+    (`Max-Age=0`), `GET /api/auth/session` → `null` y `/api/tasks` → `401`.
+  - Cookie de sesión manipulada → `401`.
+- **Control de acceso a `/api/tasks*`:**
+  - Sin sesión: `401 { error: "No autorizado" }` en GET colección, GET ítem,
+    POST, PATCH y DELETE; `OPTIONS` → `204` con `Allow` y sin sesión; no se crea
+    `tasks.json`.
+  - Con sesión: `415` si `POST`/`PATCH` no son JSON; `403` por `Origin` o
+    `Sec-Fetch-Site` de otro origen y `200` con mismo origen.
+  - Rutas desconocidas `404` JSON, métodos no permitidos `405` con `Allow`,
+    `404` en ítem inexistente, `GET /api/tasks/:id`, validaciones `400` (campos,
+    tipos, longitudes 120/500, prioridades, cuerpo vacío/array/null/JSON roto),
+    `413` (>100 KB declarado y real), `201` con forma exacta del `Task` y
+    defaults, PATCH parcial y `updatedAt` creciente, DELETE, persistencia en
+    disco y tras reinicio del servidor, formato legado, archivo corrupto/estructura
+    inválida → `500` sin sobrescribir, 15 POST concurrentes sin pérdidas ni
+    temporales huérfanos.
+- **Estáticos y seguridad:** `index.html`/assets con MIME, `Content-Length` y
+  `Cache-Control` (inmutable en `assets/`), fallback SPA, HEAD, `405` en
+  métodos no GET/HEAD, path traversal bloqueado (`400/403/404` según ruta y
+  sesión, sin exponer archivos fuera de `publicDir`), `404` con pista de build
+  si falta `index.html`.
+- **Flujo de autenticación de UI (`tests/auth-ui.test.tsx` + `tasks-panel`):**
+  - `#/panel` sin sesión: esqueleto «Comprobando sesión…» → login con
+    «Usuario», «Contraseña» (`type="password"`), botón «Iniciar sesión» y
+    validación accesible (`role="alert"`, `aria-invalid`) sin llamadas extra.
+  - Credenciales incorrectas: error `role="alert"`, permanece en login y permite
+    reintentar; con credenciales válidas pasa al panel.
+  - Panel autenticado: usuario «Jeimson», «Cerrar sesión», «Aún no tienes tareas»
+    y secciones 01 «Gestión de postulaciones», 02 «Coincidencia ATS»,
+    03 «Preparación de entrevistas» en orden.
+  - Logout vuelve al login y elimina el panel; el status del `POST
+    /api/auth/signout` se ignora y la única fuente de verdad es `getSession()`
+    (`src/lib/authApi.ts:225-251`): si el POST falla pero la sesión ya es
+    `null`, el logout se considera exitoso; si la sesión sigue activa o
+    `getSession()` falla por red, se muestra el aviso accesible de cierre de
+    sesión (`SIGNOUT_ERROR`) y se conserva el panel.
+  - `401` en `/api/tasks` (sesión caducada) muestra aviso y regresa al login.
+  - Secciones privadas operativas: matriz ATS y palabras clave desde
+    `src/data/cv.ts`; banco de entrevistas, despliegue de respuesta y filtro por
+    categoría desde `src/data/interview.ts`.
+- **Panel de tareas (CRUD):** carga con gate, orden pendientes primero, creación
+  con título/notas/prioridad, validaciones de título vacío y solo espacios, edición
+  en línea y cancelación, validación en edición, toggle completar/reabrir,
+  eliminación con confirmación en dos pasos y cancelación, filtros
+  Todas/Pendientes/Completadas, estados vacíos, error de red con reintento,
+  reversión optimista ante fallo de PATCH y escape de HTML (XSS) en título/notas.
+- **CV (`#/`):** identidad, rol, titular, secciones principales y anclas,
+  experiencia, proyectos, referencias y navegación. El CV ya **no** renderiza
+  ATS ni preparación de entrevistas; `navItems` no incluye «Entrevista» y el
+  panel es accesible desde la navegación. Navegación por `hashchange` CV ↔ panel
+  con actualización de `document.title`; en `#/panel` sin sesión no se llama a
+  `/api/tasks`.
 
-Temporal y mocks: cada test de API usa un `dataFile`/`publicDir` único bajo
-`os.tmpdir()` y los elimina en `afterEach`; los servidores se cierran con
-`closeAllConnections()`. Los tests de UI restauran `fetch`, hash y título. No se
-modificó `data/tasks.json`.
+Aislamiento y limpieza: cada test de API usa `dataFile` y `publicDir` únicos bajo
+`os.tmpdir()` (creados con `mkdtemp`), cierra servidores con
+`closeAllConnections()` y borra los temporales en `afterEach`. Los tests de UI
+hacen `cleanup()`, restauran `fetch`, hash, título y tema; los mocks de `fetch`
+no dejan estado compartido entre tests. `AUTH_SECRET` se define solo dentro del
+test para no crear `data/.auth-secret`; no se modificó `data/tasks.json`.
 
 ---
 
@@ -75,148 +137,128 @@ Ninguno.
 
 ### Medio
 
-#### M1 — API de tareas sin autenticación ni validación de `Content-Type`/`Origin`, con escucha por defecto en `0.0.0.0`
+#### M1 — README desactualizado y contradictorio con la seguridad actual
 
-- **Archivos/líneas:**
-  - `server/index.mjs:13` (`DEFAULT_HOST = "0.0.0.0"`), `server/index.mjs:30-32`
-  - `server/app.mjs:675-712` (`createApiHandler`: no hay auth ni comprobación de `Origin`)
-  - `server/app.mjs:583-592` y `server/app.mjs:350-361` (se parsea JSON sea cual sea el `Content-Type`)
-- **Descripción:** cualquier cliente que alcance el puerto 3001 puede listar,
-  crear, editar y borrar tareas de `data/tasks.json`. Además, como el servidor no
-  exige `Content-Type: application/json`, un sitio de terceros podría enviar un
-  `POST` "simple" (`text/plain`) con cuerpo JSON desde el navegador de la víctima
-  hacia `http://localhost:3001/api/tasks` y crear tareas (CSRF de escritura); no
-  hay cabeceras CORS, por lo que no podría leer la respuesta, pero sí mutar el
-  archivo. `PATCH`/`DELETE` no son métodos "simples", pero quedan expuestos a
-  cualquiera con acceso de red si el host es público.
-- **Pasos de reproducción (entorno local):**
-  1. `npm start` (escucha en `0.0.0.0:3001`).
-  2. Desde otro equipo de la red: `curl http://<ip>:3001/api/tasks` → 200 con las tareas.
-  3. `curl -X POST http://<ip>:3001/api/tasks -H "Content-Type: text/plain" -d '{"title":"x"}'` → 201.
-- **Recomendación:** si el panel es solo local, cambiar el host por defecto a
-  `127.0.0.1`; si se publica, añadir autenticación (token/sesión) o deshabilitar
-  las mutaciones en producción. Exigir `Content-Type: application/json` en
-  `POST`/`PATCH`, validar `Origin`/`Sec-Fetch-Site` cuando aplique y documentar
-  en el README la exposición de la API. No afecta a la corrección funcional ni a
-  las pruebas actuales (el frontend ya envía `application/json`).
+- **Archivos/líneas:** `README.md:5-7`, `README.md:16`, `README.md:41`,
+  `README.md:44`, `README.md:48`, `README.md:50`, `README.md:71-93`;
+  `package.json:19` (`@auth/core`).
+- **Descripción:** el README afirma que el panel «no tiene autenticación de
+  usuarios» (`:48`) cuando Auth.js credentials ya protege la API y el panel; la
+  tabla del stack dice «sin dependencias externas» (`:16`) pese a
+  `@auth/core`; la sección de pruebas habla de 49 tests; no documenta
+  `AUTH_SECRET`/`AUTH_SECRET_FILE`, los endpoints `/api/auth/*`, el `401` de
+  `/api/tasks*` ni que ATS/entrevistas viven ahora en `#/panel`. Tampoco indica
+  cómo acceder al panel (usuario/credenciales) ni que el CV ya no muestra esas
+  secciones.
+- **Reproducción:** leer `README.md` y contrastar con `server/auth.mjs`,
+  `server/app.mjs:740-800` y `src/App.tsx:23-56`.
+- **Recomendación:** actualizar README (features, stack con `@auth/core`, número
+  de pruebas, variables de entorno, tabla de API con `401`, endpoints de
+  autenticación, cookies/CSRF, secciones privadas del panel y guía de acceso).
+  Documentar explícitamente que `HOST=0.0.0.0` expone el login y la API.
 
 ### Bajo
 
-#### B1 — En anchos 1024–1279 px el header no ofrece enlace al panel
+#### B1 — Sesión JWT sin revocación en servidor; logout solo limpia la cookie
 
-- **Archivos/líneas:** `src/components/layout/Navbar.tsx:109-115` (enlace
-  `Panel` con `xl:inline-flex`), `:86` (nav de escritorio `lg:flex`), `:132`
-  (botón de menú móvil `lg:hidden`).
-- **Descripción:** en el rango `lg` (1024–1279 px) la navegación de escritorio
-  está visible y el botón de menú móvil oculto, pero el enlace «Panel» permanece
-  oculto hasta `xl`. El panel solo queda accesible desde el enlace del footer
-  (`src/components/layout/Footer.tsx:41-47`) o escribiendo `#/panel`.
-- **Recomendación:** cambiar `xl:inline-flex` por `lg:inline-flex` en el enlace
-  «Panel» (y revisar el ancho de la fila de navegación con los 8 ítems) o
-  incluirlo en la lista de navegación de escritorio.
+- **Archivos/líneas:** `server/auth.mjs:44` (`SESSION_MAX_AGE_SECONDS = 8 h`),
+  `server/auth.mjs:189-192` (`strategy: "jwt"`), `server/auth.mjs:225-243`
+  (`session`), `server/auth.mjs:475-527` (handler Auth.js).
+- **Descripción:** al ser sesiones JWT sin estado, `signout` elimina la cookie
+  del navegador, pero una copia del token robada o reutilizada sigue siendo
+  válida hasta su expiración (hasta 8 h). Las pruebas verifican que el tarro de
+  cookies queda sin sesión y que la API responde `401` con ese jar, no la
+  revocación del token copiado.
+- **Recomendación:** para un panel local es aceptable; si se expone en red,
+  reducir `maxAge`, rotar `AUTH_SECRET` ante incidentes o usar sesiones con
+  almacén/denylist. Documentar el alcance en el README.
 
-#### B2 — Diferencia de comportamiento dev vs. producción para rutas que empiezan por `/api`
+#### B2 — Login sin rate limiting y `scryptSync` bloquea el event loop
 
-- **Archivos/líneas:** `vite.config.ts:20` (`req.url.startsWith("/api")`) frente a
-  `server/app.mjs:858-859` (`pathname === "/api" || pathname.startsWith("/api/")`).
-- **Descripción:** en desarrollo, `/apix`, `/api-docs` o `/apiary` entran al
-  handler de API y reciben un 404 JSON; en producción caen al fallback SPA y
-  devuelven `index.html` con 200. Además `handlerPromise` queda cacheado como
-  promesa rechazada si el import inicial falla (`vite.config.ts:22-24`).
-- **Recomendación:** usar la misma condición `pathname === "/api" || pathname.startsWith("/api/")`
-  en el middleware y permitir reintentar el import reseteando `handlerPromise` en
-  caso de error.
+- **Archivos/líneas:** `server/auth.mjs:87-97` (`verifyOwnerCredentials` con
+  `scryptSync`), `server/auth.mjs:194-208` (provider Credentials).
+- **Descripción:** cada intento de login ejecuta scrypt síncrono en el hilo
+  principal y no hay límite de intentos/lockout. Con el host por defecto
+  (`127.0.0.1`, `server/index.mjs:14`) el riesgo es bajo, pero con
+  `HOST=0.0.0.0` permite fuerza bruta y bloqueo del servidor mediante peticiones
+  concurrentes al callback de credenciales.
+- **Recomendación:** si se va a exponer, usar `crypto.scrypt` asíncrono y añadir
+  rate limiting/backoff por IP o global, y documentar el requisito de proxy/VPN.
 
-#### B3 — Inconsistencia de orden tras completar una tarea en el filtro «Todas»
+#### B3 — Detrás de un proxy HTTPS la cookie podría no llevar `Secure`
 
-- **Archivos/líneas:** `src/hooks/useTasks.ts:149-179` (toggle; comentario
-  `:157` «Sin reordenar»), `src/hooks/useTasks.ts:16-24` (`sortTasks`),
-  `server/storage.mjs:152-167` (`sortTasks` del backend).
-- **Descripción:** el backend y la carga inicial ordenan pendientes primero y
-  luego por `createdAt` descendente, pero al marcar como completada una tarea en
-  «Todas» la tarjeta se queda en su posición original hasta recargar o cambiar de
-  filtro. Es intencional para no perder foco, pero el usuario ve un orden
-  distinto al que obtendría tras un `GET`.
-- **Recomendación:** mantener el no-reordenar por accesibilidad/foco si se
-  prefiere, pero documentarlo en la UI/README, o reordenar suavemente al
-  finalizar la petición (no durante) respetando el foco.
+- **Archivos/líneas:** `server/auth.mjs:267-272` (`buildRequestUrl` fija
+  `http://${host}`), `server/auth.mjs:186-188` (`trustHost: true`),
+  `tests/api.integration.test.ts` (aserciones `not.toMatch(/Secure/i)` para HTTP
+  local).
+- **Descripción:** la URL que se entrega a Auth.js siempre usa esquema `http`.
+  En despliegue directo HTTP local es correcto, pero detrás de un proxy TLS que
+  no reescriba el esquema, Auth.js decide las cookies sin `Secure` y los
+  `callbackUrl` pueden generarse como `http://`. El README no advierte de ello.
+- **Recomendación:** confiar en `X-Forwarded-Proto` solo desde un proxy conocido
+  (o documentar terminación TLS en el mismo proceso / variables de despliegue) y
+  verificar con una prueba adicional si se publica.
 
-#### B4 — Valores derivados de `src/data/**` duplicados como literales en componentes
+#### B4 — Log de errores ruidoso ante cookies inválidas
 
-- **Archivos/líneas:** `src/components/cv/Hero.tsx:111` («20 años de
-  experiencia»), `src/components/cv/EducationSection.tsx:93` («180 h · 2024»).
-  Fuentes: `src/data/cv.ts:144-149` (`metrics`) y `src/data/cv.ts:483-505`
-  (`training`).
-- **Descripción:** no son datos inventados (coinciden con `src/data`), pero al
-  estar hardcodeados pueden desincronizarse si se edita la fuente de verdad.
-- **Recomendación:** derivar la insignia de `metrics`/`profile` y el resumen de
-  `training` (p. ej. suma de `hours` y años únicos).
-
-#### B5 — Assets con hash sin cabecera de caché
-
-- **Archivos/líneas:** `server/app.mjs:840-842`.
-- **Descripción:** solo los HTML reciben `Cache-Control: no-cache`; JS/CSS/fuentes
-  de `dist/assets` (con hash en el nombre) se sirven sin `Cache-Control` ni
-  `ETag`, lo que reduce el rendimiento en producción.
-- **Recomendación:** añadir `Cache-Control: public, max-age=31536000, immutable`
-  para `/assets/*` con hash y `ETag`/`Last-Modified` opcional para el resto.
+- **Archivos/líneas:** `server/auth.mjs:570-575` (`console.error` en
+  `getAuthSession`), `server/app.mjs:783-789` (consulta de sesión en cada
+  petición a tareas).
+- **Descripción:** cualquier petición a `/api/tasks*` con una cookie de sesión
+  corrupta/manipulada provoca el log de Auth.js (`JWTSessionError`) y, si falla
+  la verificación interna, también el log de `getAuthSession`. Un cliente puede
+  generar ruido/volumen de logs pidiendo `/api/tasks` repetidamente. No se filtra
+  nada al cliente (siempre `401`).
+- **Recomendación:** aceptar el log de Auth.js o bajarlo a `warn`/`debug` en
+  producción, y evitar registrar cada cookie inválida (o muestrear). Es un nit
+  operativo, no funcional.
 
 ### Nit
 
 #### N1 — Dos regiones `role="status"` simultáneas en el panel
 
-- **Archivos/líneas:** `src/components/panel/TasksPanel.tsx:27` (`LoadingState`)
-  y `src/components/panel/TasksPanel.tsx:364-366` (`notice`, siempre montado).
-- **Descripción:** durante la carga hay dos regiones vivas `role="status"`
-  (una vacía y otra con «Cargando tareas…»); algunos lectores de pantalla pueden
-  anunciar duplicado o vacío. En las pruebas obliga a no usar `getByRole("status")`
-  ambiguo.
-- **Recomendación:** renderizar el `p` de `notice` solo cuando haya texto o
-  retirar `role="status"` de uno de los dos.
+- **Archivos/líneas:** `src/components/panel/TasksPanel.tsx:35-52`
+  (`LoadingState`, `role="status"`) y
+  `src/components/panel/TasksPanel.tsx:438-440` (`p` de `notice`, siempre
+  montado con `role="status"`).
+- **Descripción:** durante la carga hay dos regiones vivas de estado (una con
+  «Cargando tareas…» y otra vacía); los lectores de pantalla pueden anunciar
+  duplicado. Proviene de la ronda anterior y sigue presente.
+- **Recomendación:** montar el `p` de `notice` solo cuando `notice.length > 0`
+  o quitar `role="status"` de uno de los dos.
 
-#### N2 — Botones «Copiar respuesta» con nombre accesible repetido
-
-- **Archivos/líneas:** `src/components/cv/InterviewSection.tsx:450-457`;
-  `src/components/ui/CopyButton.tsx:12-13,35` ya soporta `ariaLabel`.
-- **Descripción:** si hay varias preguntas desplegadas, todos los botones se
-  llaman «Copiar respuesta».
-- **Recomendación:** pasar `ariaLabel={`Copiar respuesta: ${question.question}`}`
-  (y análogamente en el pitch si se desea).
-
-#### N3 — `aria-controls="mobile-menu"` apunta a un nodo ausente cuando el menú está cerrado
-
-- **Archivos/líneas:** `src/components/layout/Navbar.tsx:130` y render condicional
-  en `:154-158`.
-- **Descripción:** el atributo de relación existe siempre, pero el `div#mobile-menu`
-  solo se monta al abrir. Es una práctica habitual, aunque algunos validadores/AT
-  lo marcan.
-- **Recomendación:** mantener el contenedor en el DOM oculto (`hidden`) o emitir
-  `aria-controls` solo con `open`.
-
-#### N4 — Patrón de `.gitignore` no cubre los temporales atómicos
-
-- **Archivos/líneas:** `.gitignore:6` (`data/tasks.json.tmp`) frente a
-  `server/storage.mjs:203` (`.${base}.${unique}.tmp` → `.tasks.json.<pid>...tmp`).
-- **Descripción:** si un proceso muere entre la escritura del temporal y el
-  `rename`, el archivo `.tasks.json.*.tmp` quedaría sin ignorar.
-- **Recomendación:** ignorar `.tasks.json.*.tmp` o `data/.*.tmp`.
-
-#### N5 — Fuentes remotas de Google Fonts en CSS
+#### N2 — Fuentes remotas de Google Fonts
 
 - **Archivos/líneas:** `src/index.css:1`.
-- **Descripción:** hay fallbacks locales bien definidos, pero la importación
-  remota añade una dependencia de red/CSP y una petición a terceros en cada carga.
-- **Recomendación:** para producción, autohospedar las fuentes o eliminar el
-  `@import` si se prioriza privacidad/offline.
+- **Descripción:** importa Inter/JetBrains Mono/Space Grotesk desde
+  `fonts.googleapis.com`; hay fallbacks locales, pero añade una petición a
+  terceros y dependencia de red/CSP en producción.
+- **Recomendación:** autohospedar las fuentes o eliminar el `@import` si se
+  prioriza privacidad/offline.
 
-#### N6 — `request()` no fusiona `init.headers` personalizados
+### Hallazgos previos verificados como resueltos
 
-- **Archivos/líneas:** `src/lib/tasksApi.ts:103-114`.
-- **Descripción:** `headers` se construye de cero y se pasa después de `...init`,
-  por lo que un `init.headers` futuro se descartaría. Hoy no hay llamadores que
-  lo usen.
-- **Recomendación:** fusionar `init.headers` con los valores por defecto o
-  documentar que no se admite.
+- Autenticación y autorización de `/api/tasks*` con Auth.js (`server/app.mjs:750-789`),
+  cookie `HttpOnly`/`SameSite=Lax`, CSRF en login/logout y logout con limpieza
+  de cookie.
+- Host por defecto `127.0.0.1` (`server/index.mjs:14`).
+- `Content-Type: application/json` obligatorio en `POST`/`PATCH`
+  (`server/app.mjs:591-597,637-641,686-690`) y validación de `Origin` /
+  `Sec-Fetch-Site` (`server/app.mjs:607-623,756-760`).
+- Caché inmutable para `assets/` (`server/app.mjs:929-934`).
+- Middleware de Vite alineado con producción, reseteo de `handlersPromise` al
+  fallar y cobertura de `/api/auth/*` (`vite.config.ts:28-51`).
+- Reordenación tras confirmar el PATCH del toggle (`src/hooks/useTasks.ts:190-192`).
+- Enlace «Panel» visible desde `lg` (`src/components/layout/Navbar.tsx:126-132`).
+- `aria-label` único en botones «Copiar respuesta»
+  (`src/components/cv/InterviewSection.tsx:451-453`).
+- `aria-controls` condicional en el menú móvil
+  (`src/components/layout/Navbar.tsx:147`).
+- `.gitignore` cubre temporales atómicos y `data/.auth-secret`
+  (`.gitignore:6-9`).
+- `request()` de `tasksApi` fusiona `init.headers` (`src/lib/tasksApi.ts:103-117`).
+- Datos de ATS/entrevistas fuera del CV y dentro del panel privado
+  (`src/components/cv/CvPage.tsx:24-32`, `src/components/panel/TasksPanel.tsx:266-450`).
 
 ---
 
@@ -224,20 +266,22 @@ Ninguno.
 
 | Área | Estado | Evidencia |
 | --- | --- | --- |
-| Contrato API respetado por backend | ✅ | `tests/api.integration.test.ts`: forma del `Task`, defaults, códigos 200/201/204/400/404/405/413/500, `{ tasks }` / `{ task }`, `Allow`, `Cache-Control: no-store`, `Content-Type` JSON. |
-| Contrato API respetado por frontend | ✅ | `src/lib/tasksApi.ts` consume `/api/tasks`, `encodeURIComponent(id)`, lee `payload.task ?? payload`, acepta 204 en DELETE, mapea `error`/`details`; probado con backend fake fiel en `tests/tasks-panel.test.tsx`. |
-| Persistencia JSON y reinicio | ✅ | Escritura atómica + cola por archivo; verificado en disco tras POST/PATCH/DELETE, tras reinicio, formato legado, archivo corrupto intacto y 15 POST concurrentes sin pérdida. |
-| Estados de carga | ✅ | `LoadingState` en `TasksPanel.tsx:25-42` y estado `loading` en `useTasks.ts`; botón «Actualizar» deshabilitado mientras carga. |
-| Estados de error y reintento | ✅ | `ErrorState` con «Reintentar» (`TasksPanel.tsx:44-63`), banner de error con tareas existentes (`:306-329`), error de acción con cierre (`:288-304`), errores de campo/servidor en `TaskForm` y `EditTaskForm`; probado con fallos de red. |
-| Actualización optimista y reversión | ✅ | `useTasks.ts:122-204`: snapshot + reversión en toggle/edición/eliminación; probado el toggle fallido. |
-| XSS | ✅ | Sin `dangerouslySetInnerHTML`/`innerHTML` en `src/**`; React escapa título/notas; prueba explícita con `<img onerror>` y `<script>`. |
-| Path traversal / estáticos | ✅ | `server/app.mjs:808-848` decodifica, rechaza NUL/codificación inválida y valida `candidate` dentro de `staticRoot`; probado con 5 variantes y 403. |
-| Seguridad básica de despliegue | ⚠️ | Ver **M1**: API sin auth, sin validación de `Content-Type`/`Origin` y `HOST=0.0.0.0` por defecto. |
-| Accesibilidad básica | ✅ (con nits) | Skip link (`CvPage.tsx:16-21`), `main` con `tabIndex=-1`, secciones con `aria-labelledby`, formularios con `label`/`aria-invalid`/`aria-describedby`/`role=alert`, confirmación con foco gestionado (`TaskItem.tsx:66-68,174`), `aria-pressed` en filtros, `aria-expanded`/`aria-controls`/`inert` en preguntas, `:focus-visible` y `prefers-reduced-motion`, estilos de impresión. Nits N1–N3. |
-| Responsive por clases | ✅ (con B1) | Uso consistente de `sm:`, `md:`, `lg:`, `xl:` y grids fluidos; única salvedad el enlace «Panel» en 1024–1279 px (**B1**). |
-| Fuente de verdad de datos | ✅ | Contenido del CV y entrevista proviene de `src/data/cv.ts` y `src/data/interview.ts`; sin métricas inventadas detectadas; literales duplicados menores en **B4**. |
-| No uso de `localStorage` para tareas | ✅ | Solo se menciona en textos/comentarios; la persistencia pasa por `fetch` a `/api/tasks`. |
-| Compilación TypeScript y build | ✅ | `npm run typecheck` y `npm run build` correctos (ver sección 4). |
+| Contrato API `/api/tasks` (auth) | ✅ | `tests/api.integration.test.ts`: `401 { error: "No autorizado" }` sin sesión en todos los métodos; `OPTIONS` 204; sesión real vía CSRF + callback + cookie. |
+| Contrato API `/api/tasks` (CRUD/validación) | ✅ | Forma exacta del `Task`, defaults, límites 120/500, `400`/`404`/`405`/`413`/`415`/`403`, `Allow`, `Cache-Control: no-store`, `Content-Type` JSON en tareas. |
+| Auth.js (`/api/auth/*`) | ✅ | `session` null/autenticada (`Jeimson`, `owner`), `csrf`, callback form-urlencoded `302`, cookies `HttpOnly`/`SameSite=Lax`, CSRF obligatorio, logout invalida cookie y API; contraseña incorrecta no crea sesión. |
+| Persistencia JSON | ✅ | Escritura atómica/serializada; verificado en disco tras POST/PATCH/DELETE, reinicio con mismo archivo, formato legado, JSON corrupto intacto y 15 POST concurrentes. |
+| Contrato frontend ↔ backend | ✅ | `src/lib/tasksApi.ts` y `src/lib/authApi.ts` consumen los endpoints, leen `response.text()` con JSON, mapean `error`/`details`, tratan `302` de Auth.js como éxito y verifican sesión; `signOut()` ignora el status del POST y valida con `getSession()` (`src/lib/authApi.ts:225-251`); probado con backend fake fiel en `tasks-panel` y `auth-ui`. |
+| Estados de carga | ✅ | `PanelLoading` («Comprobando sesión…»), `LoadingState` («Cargando tareas…»), botones deshabilitados/spinner en login, crear, editar, cerrar sesión y «Actualizar». |
+| Estados de error y reintento | ✅ | `role="alert"` en login, carga/errores de tarea, error de cierre de sesión, error de acción y formularios; reintento de carga; aviso accesible de sesión caducada y regreso al login. |
+| Actualización optimista y reversión | ✅ | Toggle/edición/eliminación con snapshot y reversión; reordenación tras confirmar el PATCH; probado fallo de PATCH y de eliminación/creación. |
+| XSS | ✅ | Sin `dangerouslySetInnerHTML`/`innerHTML` en `src/**`; React escapa título/notas; prueba con `<img onerror>` y `<script>`. |
+| Path traversal / estáticos | ✅ | `server/app.mjs:897-940` decodifica, rechaza NUL/codificación inválida y valida `candidate` dentro de `staticRoot`; probado con 5 variantes y API con traversal. |
+| Seguridad básica de despliegue | ✅ (observaciones) | Auth.js, cookies `HttpOnly`/`SameSite=Lax`, CSRF, `401`, `403` por origen, `415`, host local por defecto. Pendientes B1–B3 (revocación JWT, rate limiting, `Secure` tras proxy) y M1 (README). |
+| Accesibilidad básica | ✅ (nit N1) | Skip links en CV y panel, `main` con `tabIndex=-1`, `aria-labelledby` en secciones, labels y `aria-invalid`/`aria-describedby`, `role="alert"`/`role="status"`, `aria-pressed` en filtros, `aria-expanded`/`aria-controls` en preguntas y menú, confirmación con foco gestionado, Escape, `prefers-reduced-motion`, `:focus-visible`. |
+| Responsive por clases | ✅ | Uso consistente de `sm:`, `md:`, `lg:`, `xl:`; enlace «Panel» visible desde `lg`; grids fluidos y menú móvil. |
+| Fuente de verdad de datos | ✅ | CV, ATS (`atsMatch`/`keywords`) y entrevistas (`interviewQuestions`, `elevatorPitch`, etc.) provienen de `src/data/cv.ts` y `src/data/interview.ts`; sin métricas inventadas detectadas. |
+| No uso de `localStorage` para tareas/sesión | ✅ | Solo se usa `localStorage` para el tema (`src/hooks/useTheme.ts`); tareas y sesión pasan por `fetch` a `/api/*`. |
+| Compilación TypeScript y build | ✅ | `npm run typecheck` y `npm run build` correctos (sección 4). |
 
 ---
 
@@ -254,18 +298,23 @@ Ninguno.
 > tsc --noEmit && vite build
 
 vite v8.4.4 building client environment for production...
-✓ 2264 modules transformed.
-dist/index.html                   1.84 kB │ gzip:   0.70 kB
-dist/assets/index-BWP29JDO.css   65.96 kB │ gzip:  11.52 kB
-dist/assets/index-Bvw8ay5R.js   361.21 kB │ gzip: 108.14 kB
-✓ built in 693ms
+transforming...
+✓ 2270 modules transformed.
+rendering chunks...
+computing gzip size...
+dist/index.html                   2.65 kB │ gzip:   1.02 kB
+dist/assets/index-CSM_Ob2s.css   70.99 kB │ gzip:  12.32 kB
+dist/assets/index-DW5WeHJK.js   378.37 kB │ gzip: 112.91 kB
+
+✓ built in 714ms
 ```
 
 ---
 
-## 5. Archivos creados en `tests/`
+## 5. Archivos creados / modificados en `tests/`
 
-- `tests/api.integration.test.ts` — 32 pruebas de integración HTTP/estáticos/persistencia.
-- `tests/tasks-panel.test.tsx` — 14 pruebas de interacción del panel (`App` en `#/panel`).
-- `tests/app-render.test.tsx` — 3 pruebas de render del CV y navegación por hash.
+- `tests/api.integration.test.ts` — 42 pruebas de integración HTTP (Auth.js, control de acceso, CRUD/validación/persistencia, concurrencia, estáticos y path traversal).
+- `tests/tasks-panel.test.tsx` — 18 pruebas de interacción del panel (`App` en `#/panel` con backend fake que incluye sesión Auth.js, tareas y logout verificado con `getSession()`).
+- `tests/auth-ui.test.tsx` — 6 pruebas del flujo de autenticación del panel (validación, credenciales incorrectas, login → panel → logout, esqueleto de sesión, sesión caducada y secciones ATS/entrevistas).
+- `tests/app-render.test.tsx` — 3 pruebas de render del CV sin ATS/entrevistas y navegación por hash CV ↔ panel.
 - `tests/review-report.md` — este informe.

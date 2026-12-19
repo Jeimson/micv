@@ -6,3 +6,8 @@ coverage
 data/tasks.json.tmp
 data/.*.tmp
 data/*.tmp
+data/.auth-secret
+data/.test-password
+.env
+.env.*
+!.env.example
